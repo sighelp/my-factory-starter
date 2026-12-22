@@ -3,6 +3,7 @@ const { stdin, stdout } = process;
 const BOARD_WIDTH = 10;
 const BOARD_HEIGHT = 20;
 const GRAVITY_MS = 500;
+const LINE_CLEAR_POINTS = [0, 100, 300, 500, 800];
 const TETROMINOES = [
   ['####'],         // I
   ['#..', '###'],   // J
@@ -47,11 +48,22 @@ function rotateClockwise(shape) {
   return [...shape[0]].map((_, x) => shape.map(row => row[x]).reverse().join(''));
 }
 
+function clearFullRows(board) {
+  let writeRow = board.length - 1;
+  for (let y = writeRow; y >= 0; y--) {
+    if (board[y].includes(' ')) board[writeRow--] = board[y];
+  }
+  const cleared = writeRow + 1;
+  while (writeRow >= 0) board[writeRow--] = Array(BOARD_WIDTH).fill(' ');
+  return cleared;
+}
+
 function start() {
   const wasRaw = stdin.isRaw;
   const board = Array.from({ length: BOARD_HEIGHT }, () => Array(BOARD_WIDTH).fill(' '));
   const bag = [];
   let activePiece = spawnPiece(bag);
+  let score = 0;
 
   function quit(code) {
     clearInterval(gravity);
@@ -63,7 +75,7 @@ function start() {
   }
 
   function redraw() {
-    stdout.write('\x1b[H' + renderFrame(board, activePiece) + '\x1b[K');
+    stdout.write('\x1b[H' + renderFrame(board, activePiece, score) + '\x1b[K');
   }
 
   function stepDown() {
@@ -78,6 +90,7 @@ function start() {
           if (cell === '#') board[y + dy][x + dx] = cell;
         });
       });
+      score += LINE_CLEAR_POINTS[clearFullRows(board)];
       const spawned = spawnPiece(bag);
       activePiece = canPlace(board, spawned) ? spawned : null;
       if (!activePiece) clearInterval(gravity);
@@ -111,7 +124,7 @@ function start() {
   stdin.resume();
 }
 
-function renderFrame(board, piece) {
+function renderFrame(board, piece, score) {
   const border = '+' + '-'.repeat(BOARD_WIDTH) + '+';
   const rows = board.map((row, y) => {
     const pieceRow = piece?.shape[y - piece.y];
@@ -119,7 +132,7 @@ function renderFrame(board, piece) {
     return '|' + cells.join('') + '|';
   });
   return [
-    piece ? 'Tetris  Score: 0' : 'Tetris  Final score: 0',
+    piece ? `Tetris  Score: ${score}` : `Tetris  Final score: ${score}`,
     border,
     ...rows,
     border,
