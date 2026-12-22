@@ -78,23 +78,24 @@ function start() {
     stdout.write('\x1b[H' + renderFrame(board, activePiece, score) + '\x1b[K');
   }
 
-  function stepDown() {
+  function stepDown(hardDrop = false) {
     if (!activePiece) return;
-    const next = { ...activePiece, y: activePiece.y + 1 };
-    if (canPlace(board, next)) {
+    let next = { ...activePiece, y: activePiece.y + 1 };
+    while (canPlace(board, next)) {
       activePiece = next;
-    } else {
-      const { shape, x, y } = activePiece;
-      shape.forEach((row, dy) => {
-        [...row].forEach((cell, dx) => {
-          if (cell === '#') board[y + dy][x + dx] = cell;
-        });
-      });
-      score += LINE_CLEAR_POINTS[clearFullRows(board)];
-      const spawned = spawnPiece(bag);
-      activePiece = canPlace(board, spawned) ? spawned : null;
-      if (!activePiece) clearInterval(gravity);
+      if (!hardDrop) return redraw();
+      next = { ...activePiece, y: activePiece.y + 1 };
     }
+    const { shape, x, y } = activePiece;
+    shape.forEach((row, dy) => {
+      [...row].forEach((cell, dx) => {
+        if (cell === '#') board[y + dy][x + dx] = cell;
+      });
+    });
+    score += LINE_CLEAR_POINTS[clearFullRows(board)];
+    const spawned = spawnPiece(bag);
+    activePiece = canPlace(board, spawned) ? spawned : null;
+    if (!activePiece) clearInterval(gravity);
     redraw();
   }
 
@@ -102,6 +103,7 @@ function start() {
     if (key.ctrl && key.name === 'c') quit(130);
     else if (!key.ctrl && key.name === 'q') quit(0);
     else if (!key.ctrl && key.name === 'down') stepDown();
+    else if (!key.ctrl && key.name === 'space') stepDown(true);
     else if (activePiece && !key.ctrl && ['left', 'right', 'up'].includes(key.name)) {
       const next = key.name === 'up'
         ? { ...activePiece, shape: rotateClockwise(activePiece.shape) }
@@ -136,6 +138,6 @@ function renderFrame(board, piece, score) {
     border,
     ...rows,
     border,
-    piece ? 'Left/Right: Move  Up: Rotate  Down: Drop  Q: Quit' : 'Game over!  Q: Quit',
+    piece ? 'Left/Right: Move  Up: Rotate  Down: Soft drop  Space: Hard drop  Q: Quit' : 'Game over!  Q: Quit',
   ].join('\r\n');
 }
