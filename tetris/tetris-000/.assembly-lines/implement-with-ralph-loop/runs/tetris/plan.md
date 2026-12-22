@@ -4,7 +4,7 @@
 - [x] Render a 10-column, 20-row board with borders, an initial score of zero, and a compact controls legend; keep the full frame within 24 rows.
 - [x] Define all seven tetrominoes, shuffle them in seven-piece bags, and draw the first active piece at the top of the board.
 - [x] Wire left and right movement to terminal input and reject moves through walls or occupied cells.
-- [ ] Add a rotation key and keep the current orientation when a rotation would overlap the board edges or settled blocks.
+- [x] Add a rotation key and keep the current orientation when a rotation would overlap the board edges or settled blocks.
 - [ ] Add timed gravity and a soft-drop key; when a piece cannot move down, lock it in place and spawn the next piece.
 - [ ] Detect a blocked spawn, stop play, and display game over with the final score and quit instructions within the same 24-row frame.
 - [ ] Clear full rows after locking, shift the rows above them down, and update the displayed score for single and simultaneous clears.
