@@ -32,10 +32,21 @@ function spawnPiece(bag) {
   return { shape, x: Math.floor((BOARD_WIDTH - shape[0].length) / 2), y: 0 };
 }
 
+function canPlace(board, { shape, x, y }) {
+  return shape.every((row, dy) => [...row].every((cell, dx) => {
+    if (cell !== '#') return true;
+    const col = x + dx;
+    const line = y + dy;
+    return col >= 0 && col < BOARD_WIDTH && line >= 0 && line < BOARD_HEIGHT &&
+      board[line][col] === ' ';
+  }));
+}
+
 function start() {
   const wasRaw = stdin.isRaw;
+  const board = Array.from({ length: BOARD_HEIGHT }, () => Array(BOARD_WIDTH).fill(' '));
   const bag = [];
-  const activePiece = spawnPiece(bag);
+  let activePiece = spawnPiece(bag);
 
   function quit(code) {
     stdin.off('keypress', onKeypress);
@@ -45,9 +56,20 @@ function start() {
     process.exitCode = code;
   }
 
+  function redraw() {
+    stdout.write('\x1b[H' + renderFrame(board, activePiece));
+  }
+
   function onKeypress(_text, key) {
     if (key.ctrl && key.name === 'c') quit(130);
     else if (!key.ctrl && key.name === 'q') quit(0);
+    else if (!key.ctrl && (key.name === 'left' || key.name === 'right')) {
+      const next = { ...activePiece, x: activePiece.x + (key.name === 'left' ? -1 : 1) };
+      if (canPlace(board, next)) {
+        activePiece = next;
+        redraw();
+      }
+    }
   }
 
   readline.emitKeypressEvents(stdin);
@@ -55,17 +77,16 @@ function start() {
   stdin.on('keypress', onKeypress);
   process.once('SIGINT', () => quit(130));
   process.once('SIGTERM', () => quit(143));
-  stdout.write('\x1b[?1049h\x1b[2J\x1b[H' + renderFrame(activePiece));
+  stdout.write('\x1b[?1049h\x1b[2J');
+  redraw();
   stdin.resume();
 }
 
-function renderFrame(piece) {
+function renderFrame(board, piece) {
   const border = '+' + '-'.repeat(BOARD_WIDTH) + '+';
-  const rows = Array.from({ length: BOARD_HEIGHT }, (_, y) => {
+  const rows = board.map((row, y) => {
     const pieceRow = piece.shape[y - piece.y];
-    const cells = Array.from({ length: BOARD_WIDTH }, (_, x) =>
-      pieceRow?.[x - piece.x] === '#' ? '#' : ' '
-    );
+    const cells = row.map((cell, x) => pieceRow?.[x - piece.x] === '#' ? '#' : cell);
     return '|' + cells.join('') + '|';
   });
   return [
@@ -73,6 +94,6 @@ function renderFrame(piece) {
     border,
     ...rows,
     border,
-    'Q: Quit',
+    'Left/Right: Move  Q: Quit',
   ].join('\r\n');
 }
