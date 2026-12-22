@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+factory_dir=$(dirname -- "$(readlink -f -- "$0")")
+go -C "$factory_dir" build -o "$factory_dir/.build/factory" .
+exec "$factory_dir/.build/factory" "$@"
