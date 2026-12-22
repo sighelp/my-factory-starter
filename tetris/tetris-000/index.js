@@ -63,7 +63,7 @@ function start() {
   }
 
   function redraw() {
-    stdout.write('\x1b[H' + renderFrame(board, activePiece));
+    stdout.write('\x1b[H' + renderFrame(board, activePiece) + '\x1b[K');
   }
 
   function stepDown() {
@@ -80,6 +80,7 @@ function start() {
       });
       const spawned = spawnPiece(bag);
       activePiece = canPlace(board, spawned) ? spawned : null;
+      if (!activePiece) clearInterval(gravity);
     }
     redraw();
   }
@@ -118,10 +119,10 @@ function renderFrame(board, piece) {
     return '|' + cells.join('') + '|';
   });
   return [
-    'Tetris  Score: 0',
+    piece ? 'Tetris  Score: 0' : 'Tetris  Final score: 0',
     border,
     ...rows,
     border,
-    'Left/Right: Move  Up: Rotate  Down: Drop  Q: Quit',
+    piece ? 'Left/Right: Move  Up: Rotate  Down: Drop  Q: Quit' : 'Game over!  Q: Quit',
   ].join('\r\n');
 }
