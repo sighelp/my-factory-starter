@@ -1,6 +1,6 @@
 # Terminal Tetris plan
 
-- [ ] Add a Node.js entry point and `npm start` script that open a terminal screen with a Tetris title and a working quit key.
+- [x] Add a Node.js entry point and `npm start` script that open a terminal screen with a Tetris title and a working quit key.
 - [ ] Render a 10-column, 20-row board with borders, an initial score of zero, and a compact controls legend; keep the full frame within 24 rows.
 - [ ] Define all seven tetrominoes, shuffle them in seven-piece bags, and draw the first active piece at the top of the board.
 - [ ] Wire left and right movement to terminal input and reject moves through walls or occupied cells.
