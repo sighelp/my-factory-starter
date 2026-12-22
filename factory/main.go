@@ -21,6 +21,7 @@ func run() error {
 	seed := flag.String("seed", "", "seed file (required)")
 	target := flag.String("target", "", "target folder (required)")
 	agent := flag.String("agent", "pi", "agent executable; a custom agent receives the prompt as its only argument")
+	model := flag.String("model", "", "model passed to the agent, for example provider/model (defaults to the agent's setting)")
 	all := flag.Bool("all", false, "repeat until the agent reports completion")
 	flag.Parse()
 	if *seed == "" {
@@ -75,6 +76,9 @@ When no tasks remain, answer {"complete": true}.
 		args := []string{}
 		if pi {
 			args = append(args, "--print", "--no-session", "--no-context-files", "--no-skills")
+		}
+		if *model != "" {
+			args = append(args, "--model", *model)
 		}
 		cmd := exec.Command(*agent, append(args, prompt)...)
 		cmd.Dir, cmd.Stderr = targetPath, os.Stderr

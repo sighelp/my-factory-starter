@@ -13,6 +13,10 @@ bin/factory --seed tetris/spec.md --target tetris/tetris-001
 
 # Keep making passes until the agent reports completion.
 bin/factory --seed tetris/spec.md --target tetris/tetris-001 --all
+
+# Choose a model for every pass in a fresh target.
+bin/factory --seed tetris/spec.md --target tetris/tetris-001-luna \
+  --model openai-codex/gpt-6-luna --all
 ```
 
 Both `--seed` and `--target` are required. Paths are relative to the caller's
@@ -25,6 +29,9 @@ and model settings. To choose another agent, pass `--agent <executable>`.
 A custom executable receives the prompt as its only argument, runs inside the
 target, and must write its answer to standard output. Executable paths are
 resolved from the caller's working directory; bare names are found on `PATH`.
+When `--model <provider/model>` is supplied, the factory passes `--model` and
+that value before the prompt on every pass. Custom executables using this option
+must support that flag. Omitting it keeps the agent's configured model.
 
 The last line of the answer that parses as JSON must be an object such as:
 
