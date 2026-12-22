@@ -2,7 +2,7 @@
 
 - [x] Add a Node.js entry point and `npm start` script that open a terminal screen with a Tetris title and a working quit key.
 - [x] Render a 10-column, 20-row board with borders, an initial score of zero, and a compact controls legend; keep the full frame within 24 rows.
-- [ ] Define all seven tetrominoes, shuffle them in seven-piece bags, and draw the first active piece at the top of the board.
+- [x] Define all seven tetrominoes, shuffle them in seven-piece bags, and draw the first active piece at the top of the board.
 - [ ] Wire left and right movement to terminal input and reject moves through walls or occupied cells.
 - [ ] Add a rotation key and keep the current orientation when a rotation would overlap the board edges or settled blocks.
 - [ ] Add timed gravity and a soft-drop key; when a piece cannot move down, lock it in place and spawn the next piece.
