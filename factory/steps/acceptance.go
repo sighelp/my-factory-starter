@@ -51,6 +51,9 @@ func (w *world) registerMore(sc *godog.ScenarioContext) {
 		if !w.ran {
 			return fmt.Errorf("factory has not completed an invocation")
 		}
+		if w.runErr != nil && !strings.Contains(w.output, "pass hit its limit") && !strings.Contains(w.output, "could not read the validator's result") {
+			return w.succeeded()
+		}
 		return nil
 	})
 	sc.Step(`^the plan shows the first task as done$`, func() error { return w.taskState(0, true) })
@@ -231,8 +234,9 @@ func (w *world) exactTasks(first, second string) error {
 }
 
 func (w *world) taskState(index int, done bool) error {
-	if err := w.succeeded(); err != nil {
-		return err
+	// A pass that reaches its attempt limit must leave top-level tasks undone.
+	if w.runErr != nil && !strings.Contains(w.output, "pass hit its limit") {
+		return w.succeeded()
 	}
 	data, err := os.ReadFile(w.plan())
 	if err != nil {
@@ -389,7 +393,7 @@ func (w *world) pointedAtFiles() error {
 	if err := w.succeeded(); err != nil {
 		return err
 	}
-	calls, err := w.calls()
+	calls, err := w.machineCalls("doer")
 	if err != nil {
 		return err
 	}
@@ -407,12 +411,12 @@ func (w *world) askedForResult() error {
 	if err := w.succeeded(); err != nil {
 		return err
 	}
-	calls, err := w.calls()
+	calls, err := w.machineCalls("planner")
 	if err != nil {
 		return err
 	}
-	if len(calls) != 1 {
-		return fmt.Errorf("wanted one agent call, got %d", len(calls))
+	if len(calls) == 0 {
+		return fmt.Errorf("planner was not called")
 	}
 	prompt := strings.ToLower(calls[0].Prompt)
 	for _, word := range []string{"json", "result", `"complete"`} {

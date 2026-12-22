@@ -65,8 +65,8 @@ func TestModelSelection(t *testing.T) {
 				t.Fatal(err)
 			}
 			calls := strings.Split(strings.TrimSpace(string(data)), "\n")
-			if len(calls) != 4 {
-				t.Fatalf("got %d calls, want planning, two tasks, completion", len(calls))
+			if len(calls) != 9 {
+				t.Fatalf("got %d calls, want initial planning plus two planner/doer/validator/planner passes", len(calls))
 			}
 			for i, line := range calls {
 				var call struct {

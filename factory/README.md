@@ -1,60 +1,105 @@
 # Factory
 
-A small Go program that asks a coding agent to make a plan or implement one task,
-commits the target's changes, and optionally repeats until the agent reports
-completion. The agent reads the seed and maintains the plan; the factory reads
-the agent's JSON result.
+A small Go program that coordinates three coding-agent machines:
 
-Run these commands from the repository root:
+- The **planner** writes the plan from the seed and marks tasks done after their
+  work is validated and committed.
+- The **doer** implements the next unfinished task. On a retry it records the
+  validator's findings as subtasks, fixes them, and continues the same task.
+- The **validator** reviews only the current task's changed work and reports a
+  verdict and findings, without editing the plan or code.
+
+The factory never reads the plan's contents. The machines read the files; the
+factory reads their JSON results and handles Git.
+
+## Validation lens
+
+The default lens for Homework 2 is **usability**: controls, feedback, and the
+display should make the current task usable and satisfy the seed. Override it
+with `--lens <text>`, for example `--lens testability` or
+`--lens internationalisation`.
+
+## Run
+
+Run from the repository root:
 
 ```sh
-# One pass: write a plan, or implement the next task.
-bin/factory --seed tetris/spec.md --target tetris/tetris-001
+# One pass: write a plan, or implement and validate the next task.
+bin/factory --seed tetris/spec.md --target tetris/tetris-002
 
-# Keep making passes until the agent reports completion.
-bin/factory --seed tetris/spec.md --target tetris/tetris-001 --all
+# Continue until the planner reports completion.
+bin/factory --seed tetris/spec.md --target tetris/tetris-002 --all
 
-# Choose a model for every pass in a fresh target.
-bin/factory --seed tetris/spec.md --target tetris/tetris-001-luna \
-  --model openai-codex/gpt-6-luna --all
+# Choose a model, lens, and attempt limit.
+bin/factory --seed tetris/spec.md --target tetris/tetris-002 \
+  --model openai-codex/gpt-6.2-sol --lens usability --max-attempts 3 --all
 ```
 
 Both `--seed` and `--target` are required. Paths are relative to the caller's
-working directory, or may be absolute. Each target keeps its plan in
-`.factory/plan.md`. Reusing a target resumes its plan; a new target starts fresh.
+working directory, or may be absolute. Each target keeps its own plan in
+`.factory/plan.md`. A fresh target starts fresh; an existing target resumes its
+plan. Keep completed generations in their original targets for comparison.
 
-The default agent is Pi, invoked in print mode with an ephemeral session and
-automatic context-file and skill loading disabled. Pi uses its existing login
-and model settings. To choose another agent, pass `--agent <executable>`.
-A custom executable receives the prompt as its only argument, runs inside the
-target, and must write its answer to standard output. Executable paths are
+A pass without a plan only asks the planner to create and commit one. Otherwise,
+the planner reports whether any work remains, then the doer and validator make
+attempts until validation is satisfied. The default limit is three attempts per
+pass. A rejected verdict goes back to the doer, with instructions to record its
+findings as subtasks and address them. Exhausting the limit stops with an error
+and leaves the work uncommitted and its task unfinished.
+
+After an accepted attempt, the factory commits the work. The planner then marks
+the task done, and the factory commits that plan update before stopping or
+continuing. Plan-only commits do not represent extra tasks. Staging and committing
+are scoped to the selected target, preserving unrelated staged and unstaged
+changes. The validator receives the current changed-file list, excluding plan
+state, and is instructed to inspect those files and diffs rather than recheck
+earlier committed tasks.
+
+## Harnesses and results
+
+All machines use Pi by default, in print mode with ephemeral sessions and
+automatic context-file and skill loading disabled. `--agent <executable>` chooses
+a default harness for all machines. Override individual machines with
+`--planner-agent`, `--doer-agent`, or `--validator-agent`.
+
+Each custom executable runs in the target and receives the prompt as its last
+argument. The prompt starts with `Machine: planner`, `Machine: doer`, or
+`Machine: validator`. A supplied `--model` is forwarded before the prompt on every
+machine call; custom executables using this option must support that flag.
+Without it, the harness keeps its configured model. Paths to executables are
 resolved from the caller's working directory; bare names are found on `PATH`.
-When `--model <provider/model>` is supplied, the factory passes `--model` and
-that value before the prompt on every pass. Custom executables using this option
-must support that flag. Omitting it keeps the agent's configured model.
 
-The last line of the answer that parses as JSON must be an object such as:
+The last line of each answer that parses as JSON is its result. The planner must
+return a boolean `complete`, the doer describes its work in `task`, and the
+validator must return a boolean `satisfied` and an array of string `findings`:
 
 ```json
-{"complete": false, "task": "set up the project"}
+{"complete": false}
+{"task": "set up the project"}
+{"satisfied": false, "findings": ["Document the quit key in the display."]}
 ```
 
-`complete` must be a boolean. Set it to `true` when the plan is finished.
-An agent failure or unreadable result stops the factory without making a commit
-for that pass. A successful pass commits changed target files, including the
-plan, while preserving staged and unstaged changes outside the target. Completion
-is reported only after the final plan changes have been committed.
+An empty `findings` array is valid. An unreadable result or a failed harness stops
+the run. Unvalidated work is not committed; accepted work already committed before
+a later planner error stays in history. The CLI prints each machine's result and
+prints `factory stopped` once the planner reports completion.
 
-From `factory/`, run the automated acceptance suite:
+## Checks
+
+From `factory/`, run:
 
 ```sh
 go test -v ./...
+go vet ./...
 ```
 
-It runs `spec/features/`, excluding `@real-agent`. Each example creates and
-removes an isolated copy of the factory and a test Git repository. Test agents
-live under `steps/`, receive the same prompts as real agents, and log their calls
-and inputs outside the target. The suite uses no live model calls.
+The Gherkin runner reads `spec/features/` and excludes `@real-agent` by default.
+Each example creates and removes an isolated copy of the factory and a test Git
+repository. Machine doubles live under `steps/`, with their call logs, prompts,
+and state outside the target. They simulate planning, work, accepted and rejected
+validation, and retries without making live model calls. The planner double also
+checks that the work is committed before checking its task off. Model-selection
+tests check forwarding to Pi and custom harnesses.
 
 The `factory` launcher builds the Go executable in the ignored `.build/` folder.
 The `../bin/factory` symlink is the public entry point.

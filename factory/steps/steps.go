@@ -14,15 +14,18 @@ import (
 )
 
 type call struct {
-	Agent  string   `json:"agent"`
-	Cwd    string   `json:"cwd"`
-	Args   []string `json:"args"`
-	Prompt string   `json:"prompt"`
+	Agent   string   `json:"agent"`
+	Machine string   `json:"machine"`
+	Cwd     string   `json:"cwd"`
+	Args    []string `json:"args"`
+	Prompt  string   `json:"prompt"`
 }
 
 type world struct {
 	root, repo, source, agentBinary string
 	target, seed, agent             string
+	doer, lens                      string
+	attempts                        int
 	output                          string
 	runErr                          error
 	ran                             bool
@@ -50,7 +53,7 @@ func Register(sc *godog.ScenarioContext, source, agentBinary string) {
 		w.seed = filepath.Join(w.repo, "seed.md")
 		return os.WriteFile(w.seed, []byte("Build a terminal game of Tetris, started with npm start, within 24 rows.\n"), 0644)
 	})
-	sc.Step(`^the agent plans the tasks alpha and beta, and does one task a pass$`, func() error {
+	sc.Step(`^the planner plans the tasks alpha and beta$`, func() error {
 		w.agent = filepath.Join(w.root, "helpers", "chosen-agent")
 		return nil
 	})
@@ -58,6 +61,7 @@ func Register(sc *godog.ScenarioContext, source, agentBinary string) {
 	sc.Step(`^the factory runs one pass$`, func() error { return w.run(false) })
 	sc.Step(`^pi has been called$`, func() error { return w.called("pi", true) })
 	w.registerMore(sc)
+	w.registerMachines(sc)
 }
 
 func (w *world) env() []string {
@@ -154,6 +158,15 @@ func (w *world) run(all bool) error {
 	}
 	if all {
 		args = append(args, "--all")
+	}
+	if w.doer != "" {
+		args = append(args, "--doer-agent", w.doer)
+	}
+	if w.lens != "" {
+		args = append(args, "--lens", w.lens)
+	}
+	if w.attempts > 0 {
+		args = append(args, "--max-attempts", fmt.Sprint(w.attempts))
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
