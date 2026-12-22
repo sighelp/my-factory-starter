@@ -42,6 +42,10 @@ function canPlace(board, { shape, x, y }) {
   }));
 }
 
+function rotateClockwise(shape) {
+  return [...shape[0]].map((_, x) => shape.map(row => row[x]).reverse().join(''));
+}
+
 function start() {
   const wasRaw = stdin.isRaw;
   const board = Array.from({ length: BOARD_HEIGHT }, () => Array(BOARD_WIDTH).fill(' '));
@@ -63,8 +67,10 @@ function start() {
   function onKeypress(_text, key) {
     if (key.ctrl && key.name === 'c') quit(130);
     else if (!key.ctrl && key.name === 'q') quit(0);
-    else if (!key.ctrl && (key.name === 'left' || key.name === 'right')) {
-      const next = { ...activePiece, x: activePiece.x + (key.name === 'left' ? -1 : 1) };
+    else if (!key.ctrl && ['left', 'right', 'up'].includes(key.name)) {
+      const next = key.name === 'up'
+        ? { ...activePiece, shape: rotateClockwise(activePiece.shape) }
+        : { ...activePiece, x: activePiece.x + (key.name === 'left' ? -1 : 1) };
       if (canPlace(board, next)) {
         activePiece = next;
         redraw();
@@ -94,6 +100,6 @@ function renderFrame(board, piece) {
     border,
     ...rows,
     border,
-    'Left/Right: Move  Q: Quit',
+    'Left/Right: Move  Up: Rotate  Q: Quit',
   ].join('\r\n');
 }
