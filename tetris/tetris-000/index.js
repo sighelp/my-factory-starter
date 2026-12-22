@@ -2,6 +2,7 @@ const readline = require('node:readline');
 const { stdin, stdout } = process;
 const BOARD_WIDTH = 10;
 const BOARD_HEIGHT = 20;
+const GRAVITY_MS = 500;
 const TETROMINOES = [
   ['####'],         // I
   ['#..', '###'],   // J
@@ -53,6 +54,7 @@ function start() {
   let activePiece = spawnPiece(bag);
 
   function quit(code) {
+    clearInterval(gravity);
     stdin.off('keypress', onKeypress);
     stdin.setRawMode(wasRaw);
     stdin.pause();
@@ -64,10 +66,29 @@ function start() {
     stdout.write('\x1b[H' + renderFrame(board, activePiece));
   }
 
+  function stepDown() {
+    if (!activePiece) return;
+    const next = { ...activePiece, y: activePiece.y + 1 };
+    if (canPlace(board, next)) {
+      activePiece = next;
+    } else {
+      const { shape, x, y } = activePiece;
+      shape.forEach((row, dy) => {
+        [...row].forEach((cell, dx) => {
+          if (cell === '#') board[y + dy][x + dx] = cell;
+        });
+      });
+      const spawned = spawnPiece(bag);
+      activePiece = canPlace(board, spawned) ? spawned : null;
+    }
+    redraw();
+  }
+
   function onKeypress(_text, key) {
     if (key.ctrl && key.name === 'c') quit(130);
     else if (!key.ctrl && key.name === 'q') quit(0);
-    else if (!key.ctrl && ['left', 'right', 'up'].includes(key.name)) {
+    else if (!key.ctrl && key.name === 'down') stepDown();
+    else if (activePiece && !key.ctrl && ['left', 'right', 'up'].includes(key.name)) {
       const next = key.name === 'up'
         ? { ...activePiece, shape: rotateClockwise(activePiece.shape) }
         : { ...activePiece, x: activePiece.x + (key.name === 'left' ? -1 : 1) };
@@ -85,13 +106,14 @@ function start() {
   process.once('SIGTERM', () => quit(143));
   stdout.write('\x1b[?1049h\x1b[2J');
   redraw();
+  const gravity = setInterval(stepDown, GRAVITY_MS);
   stdin.resume();
 }
 
 function renderFrame(board, piece) {
   const border = '+' + '-'.repeat(BOARD_WIDTH) + '+';
   const rows = board.map((row, y) => {
-    const pieceRow = piece.shape[y - piece.y];
+    const pieceRow = piece?.shape[y - piece.y];
     const cells = row.map((cell, x) => pieceRow?.[x - piece.x] === '#' ? '#' : cell);
     return '|' + cells.join('') + '|';
   });
@@ -100,6 +122,6 @@ function renderFrame(board, piece) {
     border,
     ...rows,
     border,
-    'Left/Right: Move  Up: Rotate  Q: Quit',
+    'Left/Right: Move  Up: Rotate  Down: Drop  Q: Quit',
   ].join('\r\n');
 }
