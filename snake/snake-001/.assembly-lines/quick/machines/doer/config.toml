@@ -1,0 +1,2 @@
+# Keep target and ancestor instructions out of this machine.
+project_doc_max_bytes = 0
