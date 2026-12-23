@@ -1,6 +1,6 @@
 # Terminal Tetris plan
 
-- [ ] Set up the Node.js entry point so `npm start` launches the game.
+- [x] Set up the Node.js entry point so `npm start` launches the game.
   - [x] Fix the validator finding: `npm start` currently only prints “Terminal Tetris” and exits instead of launching a game session. Verified interactive startup, gravity, input, game over, 24-row frames, and terminal restoration in a pseudo-terminal.
   - [x] Fix the validator finding: the 43-column controls line in `src/index.js` wraps on a 40-column terminal, making the startup frame 25 rows tall. Shortened the controls and verified `npm start` frames fit at 40×24 from startup through game over.
   - [x] Fix the validator finding: `src/index.js:20` has a 39-column controls line that wraps on a 32×24 terminal, making the gameplay display 25 rows tall. Verified 24-row `npm start` frames through game over at 32×24, including a footer that reaches the right margin.
