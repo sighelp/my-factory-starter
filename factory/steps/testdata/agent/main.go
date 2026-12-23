@@ -46,6 +46,24 @@ func nextTask(text string, prose bool) string {
 	return ""
 }
 
+func argument(name string) string {
+	for i, arg := range os.Args[1 : len(os.Args)-1] {
+		if arg == name && i+2 < len(os.Args) {
+			return os.Args[i+2]
+		}
+	}
+	return ""
+}
+
+func hasArgument(name string) bool {
+	for _, arg := range os.Args[1 : len(os.Args)-1] {
+		if arg == name {
+			return true
+		}
+	}
+	return false
+}
+
 func main() {
 	state := os.Getenv("FACTORY_TEST_STATE")
 	var opts options
@@ -62,10 +80,50 @@ func main() {
 	}
 	cwd, err := os.Getwd()
 	must(err)
+	configDir, instructions := os.Getenv("FACTORY_MACHINE_DIR"), ""
+	loginFile := "auth.json"
+	switch filepath.Base(os.Args[0]) {
+	case "pi":
+		configDir = os.Getenv("PI_CODING_AGENT_DIR")
+		if !hasArgument("--no-context-files") || argument("--append-system-prompt") != filepath.Join(configDir, "AGENTS.md") {
+			panic("Pi must load only its own instructions")
+		}
+		instructions = read(argument("--append-system-prompt"))
+	case "claude":
+		configDir, loginFile = os.Getenv("CLAUDE_CONFIG_DIR"), ".credentials.json"
+		if argument("--setting-sources") != "user" || !strings.Contains(read(filepath.Join(configDir, "CLAUDE.md")), "@AGENTS.md") {
+			panic("Claude must load its own AGENTS.md via CLAUDE.md")
+		}
+		instructions = read(filepath.Join(configDir, "AGENTS.md"))
+	case "codex":
+		configDir = os.Getenv("CODEX_HOME")
+		if len(os.Args) < 2 || os.Args[1] != "exec" || argument("--config") != "project_doc_max_bytes=0" {
+			panic("Codex must disable project instruction discovery")
+		}
+		instructions = read(filepath.Join(configDir, "AGENTS.md"))
+	}
+	if configDir == "" {
+		panic("machine configuration directory is missing")
+	}
+	login := ""
+	if data, err := os.ReadFile(filepath.Join(configDir, loginFile)); err == nil && len(data) > 0 {
+		login = "own"
+	} else {
+		var config struct {
+			APIKeyEnv string `json:"api_key_env"`
+		}
+		must(json.Unmarshal([]byte(read(filepath.Join(configDir, "machine.json"))), &config))
+		if os.Getenv(config.APIKeyEnv) != "" {
+			login = "api-key"
+		}
+	}
+	if login == "" {
+		panic("test harness has no login or test provider key")
+	}
 	head, _ := exec.Command("git", "rev-parse", "--verify", "HEAD").Output()
 	log, err := os.OpenFile(filepath.Join(state, "calls.jsonl"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0644)
 	must(err)
-	must(json.NewEncoder(log).Encode(map[string]any{"agent": filepath.Base(os.Args[0]), "machine": role, "cwd": cwd, "args": os.Args[1:], "prompt": prompt, "head": strings.TrimSpace(string(head))}))
+	must(json.NewEncoder(log).Encode(map[string]any{"agent": filepath.Base(os.Args[0]), "machine": role, "cwd": cwd, "args": os.Args[1:], "prompt": prompt, "head": strings.TrimSpace(string(head)), "config_dir": configDir, "instructions": instructions, "login": login}))
 	must(log.Close())
 	entries, err := os.ReadDir(filepath.Join(state, "prompts"))
 	must(err)
@@ -85,7 +143,7 @@ func main() {
 		} else {
 			text := read(plan)
 			task := nextTask(text, opts.Prose)
-			if strings.Contains(prompt, "Phase: record committed task") && task != "" {
+			if strings.Contains(prompt, "\nPhase: record committed task\n") && task != "" {
 				product := task + ".txt"
 				if opts.Sentinel {
 					product = "SENTINEL"

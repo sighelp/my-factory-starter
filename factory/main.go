@@ -17,8 +17,6 @@ type result struct {
 	Task      string    `json:"task"`
 }
 
-type machine struct{ name, agent, model string }
-
 func main() {
 	if err := run(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -29,14 +27,9 @@ func main() {
 func run() error {
 	seed := flag.String("seed", "", "seed file (required)")
 	target := flag.String("target", "", "target folder (required)")
-	agent := flag.String("agent", "pi", "default harness for all three machines")
-	plannerAgent := flag.String("planner-agent", "", "planner harness (defaults to --agent)")
-	doerAgent := flag.String("doer-agent", "", "doer harness (defaults to --agent)")
-	validatorAgent := flag.String("validator-agent", "", "validator harness (defaults to --agent)")
-	model := flag.String("model", "", "model passed to every machine (defaults to the harness setting)")
-	lens := flag.String("lens", "usability", "validator's review lens")
 	maxAttempts := flag.Int("max-attempts", 3, "maximum doer/validator attempts per pass")
 	all := flag.Bool("all", false, "repeat passes until the planner reports completion")
+	machinesDir := flag.String("machines", "machines", "machine configuration directory")
 	flag.Parse()
 	if *seed == "" {
 		return fmt.Errorf("no seed: --seed is required")
@@ -58,17 +51,9 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	machines := []machine{{"planner", *plannerAgent, *model}, {"doer", *doerAgent, *model}, {"validator", *validatorAgent, *model}}
-	for i := range machines {
-		if machines[i].agent == "" {
-			machines[i].agent = *agent
-		}
-		if strings.ContainsRune(machines[i].agent, filepath.Separator) {
-			machines[i].agent, err = filepath.Abs(machines[i].agent)
-			if err != nil {
-				return err
-			}
-		}
+	machines, err := loadMachines(*machinesDir)
+	if err != nil {
+		return err
 	}
 	planner, doer, validator := machines[0], machines[1], machines[2]
 	if err := os.MkdirAll(targetPath, 0755); err != nil {
@@ -81,12 +66,7 @@ func run() error {
 	}
 	plan := filepath.Join(targetPath, ".factory", "plan.md")
 	files := fmt.Sprintf("Seed: %s\nPlan: %s\n", seedPath, plan)
-	prepare := `Phase: prepare
-Read the seed and plan. If the plan does not exist, write a short task plan from
-the seed without writing any product code. If it exists, leave it unchanged.
-Report whether all tasks are already done. Do not mark unfinished work done.
-Answer with a result on one line of JSON, with the boolean field "complete".
-`
+	prepare := "Phase: prepare\nResult: one line of JSON with the boolean field \"complete\".\n"
 	for {
 		_, err := os.Stat(plan)
 		newPlan := os.IsNotExist(err)
@@ -116,14 +96,7 @@ Answer with a result on one line of JSON, with the boolean field "complete".
 		accepted := false
 		for attempt := 1; attempt <= *maxAttempts; attempt++ {
 			feedback, _ := json.Marshal(findings)
-			work, err = doer.call(targetPath, files+`Read the seed and plan, then implement the first unfinished task.
-Keep the task unfinished: only the planner may mark it done after its work is
-validated and committed. On a retry, continue the SAME task. Record each supplied
-finding as a nested subtask under that task, address it, and mark the subtask done
-when fixed. Do not create new top-level tasks from findings.
-Keep generated work inside the target and leave Git staging and commits to the
-factory. Finish with a one-line JSON result describing your work in "task".
-Validator findings from the previous attempts: `+string(feedback)+"\n")
+			work, err = doer.call(targetPath, files+"Phase: implement task\nValidator findings from the previous attempts: "+string(feedback)+"\nResult: one line of JSON describing the work in \"task\".\n")
 			if err != nil {
 				return err
 			}
@@ -133,26 +106,11 @@ Validator findings from the previous attempts: `+string(feedback)+"\n")
 			if err != nil {
 				return err
 			}
-			verdict, err := validator.call(targetPath, files+fmt.Sprintf(`Lens: %s
-Review only the current task's new or changed work through this lens.
-Read the plan to identify the current task and the tasks intentionally left for
-later. Judge this task's requirements and regressions in existing behavior;
-do not require unfinished later tasks to be implemented in this pass.
-Use the seed and the project's declared supported environments as the acceptance
-criteria. The lens guides your review; it does not add new requirements. Do not
-require exact wording, extra platforms, terminal sizes, or locale configurations
-unless the seed or project explicitly requires them. Clearly equivalent labels
-are acceptable. Report only concrete defects that block this task's acceptance;
-leave optional improvements out of rejection findings.
-The doer describes its work as: %s
+			verdict, err := validator.call(targetPath, files+fmt.Sprintf(`The doer describes its work as: %s
 Current work (paths relative to the target):
 %s
-Read these files and their Git diffs to check the work against the seed. Do not
-recheck earlier committed tasks. Report findings only: change neither the plan
-nor product files. Finish with a result on one line of JSON containing a boolean
-"satisfied" and a string array "findings". Use an empty array if there are no
-findings, for example {"satisfied": true, "findings": []}.
-`, *lens, work.Task, changes))
+Result: one line of JSON with a boolean "satisfied" and a string array "findings".
+`, work.Task, changes))
 			if err != nil {
 				return err
 			}
@@ -172,12 +130,7 @@ findings, for example {"satisfied": true, "findings": []}.
 		if err := commit(targetPath, message, "."); err != nil {
 			return err
 		}
-		planned, err = planner.call(targetPath, files+`Phase: record committed task
-The current task's work passed validation and was committed successfully.
-Read the plan and Git history. Mark that task and its addressed subtasks done.
-Change only the plan. Leave any remaining tasks unfinished.
-Finish with a result on one line of JSON with the boolean field "complete",
-true only if no tasks remain. The doer's description was: `+work.Task+"\n")
+		planned, err = planner.call(targetPath, files+"Phase: record committed task\nCommitted work: "+work.Task+"\nResult: one line of JSON with the boolean field \"complete\".\n")
 		if err != nil {
 			return err
 		}
@@ -192,42 +145,6 @@ true only if no tasks remain. The doer's description was: `+work.Task+"\n")
 			return nil
 		}
 	}
-}
-
-func (m machine) call(target, prompt string) (result, error) {
-	args := []string{}
-	if filepath.Base(m.agent) == "pi" {
-		args = append(args, "--print", "--no-session", "--no-context-files", "--no-skills")
-	}
-	if m.model != "" {
-		args = append(args, "--model", m.model)
-	}
-	cmd := exec.Command(m.agent, append(args, "Machine: "+m.name+"\n"+prompt)...)
-	cmd.Dir, cmd.Stderr = target, os.Stderr
-	output, err := cmd.Output()
-	if err != nil {
-		return result{}, fmt.Errorf("could not run the %s: %w", m.name, err)
-	}
-	lines := strings.Split(string(output), "\n")
-	for i := len(lines) - 1; i >= 0; i-- {
-		raw := strings.TrimSpace(lines[i])
-		if !json.Valid([]byte(raw)) {
-			continue
-		}
-		var r result
-		if err := json.Unmarshal([]byte(raw), &r); err != nil {
-			break
-		}
-		if m.name == "planner" && r.Complete == nil {
-			break
-		}
-		if m.name == "validator" && (r.Satisfied == nil || r.Findings == nil) {
-			break
-		}
-		fmt.Printf("%s: %s\n", m.name, raw)
-		return r, nil
-	}
-	return result{}, fmt.Errorf("could not read the %s's result: expected the requested JSON fields", m.name)
 }
 
 func commit(target, message, path string) error {

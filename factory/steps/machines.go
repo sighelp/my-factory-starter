@@ -22,7 +22,7 @@ func (w *world) registerMachines(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
-	sc.Step(`^the doer cannot be run$`, func() { w.doer = filepath.Join(w.root, "missing-doer") })
+	sc.Step(`^the doer cannot be run$`, func() error { return w.machineConfig("doer", filepath.Join(w.root, "missing-doer")) })
 	sc.Step(`^it reports that it could not run the doer$`, func() error { return w.reported("could not run the doer") })
 	sc.Step(`^the doer writes a file called SENTINEL$`, func() error { return w.configure("sentinel", true) })
 	sc.Step(`^the doer was pointed at the plan and at the seed$`, w.pointedAtFiles)
@@ -57,13 +57,13 @@ func (w *world) registerMachines(sc *godog.ScenarioContext) {
 	sc.Step(`^the doer keeps its plan in prose$`, func() error { return w.configure("prose", true) })
 	sc.Step(`^the validator was given the work for the second task$`, func() error { return w.validationWork("beta.txt", true) })
 	sc.Step(`^it was not given the work for the first task$`, func() error { return w.validationWork("alpha.txt", false) })
-	sc.Step(`^the validator's lens is testability$`, func() { w.lens = "testability" })
+	sc.Step(`^the validator's lens is testability$`, func() error { return w.machineInstructions("validator", "Lens: testability") })
 	sc.Step(`^the validator was given "([^"]*)"$`, func(text string) error {
 		calls, err := w.machineCalls("validator")
 		if err != nil {
 			return err
 		}
-		if len(calls) == 0 || !strings.Contains(calls[0].Prompt, text) {
+		if len(calls) == 0 || !strings.Contains(calls[0].Prompt+calls[0].Instructions, text) {
 			return fmt.Errorf("validator not given %q", text)
 		}
 		return nil

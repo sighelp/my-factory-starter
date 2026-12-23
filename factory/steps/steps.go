@@ -14,17 +14,21 @@ import (
 )
 
 type call struct {
-	Agent   string   `json:"agent"`
-	Machine string   `json:"machine"`
-	Cwd     string   `json:"cwd"`
-	Args    []string `json:"args"`
-	Prompt  string   `json:"prompt"`
+	Agent        string   `json:"agent"`
+	Machine      string   `json:"machine"`
+	Cwd          string   `json:"cwd"`
+	Args         []string `json:"args"`
+	Prompt       string   `json:"prompt"`
+	Instructions string   `json:"instructions"`
+	ConfigDir    string   `json:"config_dir"`
+	Login        string   `json:"login"`
 }
 
 type world struct {
 	root, repo, source, agentBinary string
 	target, seed, agent             string
 	doer, lens                      string
+	apiKey                          string
 	attempts                        int
 	output                          string
 	runErr                          error
@@ -58,16 +62,19 @@ func Register(sc *godog.ScenarioContext, source, agentBinary string) {
 		return nil
 	})
 	sc.Step(`^no harness is chosen$`, func() { w.agent = "" })
+	sc.Step(`^no harness is chosen for the validator$`, func() error { return w.machineConfig("validator", "") })
 	sc.Step(`^the factory runs one pass$`, func() error { return w.run(false) })
 	sc.Step(`^pi has been called$`, func() error { return w.called("pi", true) })
 	w.registerMore(sc)
 	w.registerMachines(sc)
+	w.registerConfiguration(sc)
 }
 
 func (w *world) env() []string {
 	return append(os.Environ(),
 		"PATH="+filepath.Join(w.root, "helpers")+string(os.PathListSeparator)+os.Getenv("PATH"),
 		"FACTORY_TEST_STATE="+filepath.Join(w.root, "agent-state"),
+		"FACTORY_TEST_PROVIDER_KEY="+w.apiKey,
 		"GIT_CEILING_DIRECTORIES="+w.root,
 		"GIT_AUTHOR_NAME=Factory Test", "GIT_AUTHOR_EMAIL=factory@example.test",
 		"GIT_COMMITTER_NAME=Factory Test", "GIT_COMMITTER_EMAIL=factory@example.test",
@@ -100,7 +107,7 @@ func (w *world) copyFactory() error {
 			return err
 		}
 	}
-	for _, name := range []string{"main.go", "go.mod", "go.sum", "factory", ".gitignore"} {
+	for _, name := range []string{"main.go", "machine.go", "go.mod", "go.sum", "factory", ".gitignore"} {
 		data, err := os.ReadFile(filepath.Join(w.source, name))
 		if err != nil {
 			return err
@@ -119,6 +126,23 @@ func (w *world) copyFactory() error {
 	for _, name := range []string{"pi", "chosen-agent"} {
 		if err := os.Symlink(w.agentBinary, filepath.Join(w.root, "helpers", name)); err != nil {
 			return err
+		}
+	}
+	for _, name := range []string{"planner", "doer", "validator"} {
+		if err := w.machineConfig(name, "chosen-agent"); err != nil {
+			return err
+		}
+		for file, text := range map[string]string{"AGENTS.md": "", "auth.json": "{\"test\":\"login\"}\n", ".gitignore": "*\n!.gitignore\n!AGENTS.md\n!machine.json\n"} {
+			if file == "AGENTS.md" {
+				data, err := os.ReadFile(filepath.Join(w.source, "machines", name, file))
+				if err != nil {
+					return err
+				}
+				text = string(data)
+			}
+			if err := os.WriteFile(filepath.Join(w.machineDir(name), file), []byte(text), 0600); err != nil {
+				return err
+			}
 		}
 	}
 	if _, err := w.git(w.repo, "init", "-q"); err != nil {
@@ -152,18 +176,8 @@ func (w *world) run(all bool) error {
 		}
 		args = append(args, "--target", target)
 	}
-	if w.agent != "" {
-		agent, _ := filepath.Rel(w.repo, w.agent)
-		args = append(args, "--agent", agent)
-	}
 	if all {
 		args = append(args, "--all")
-	}
-	if w.doer != "" {
-		args = append(args, "--doer-agent", w.doer)
-	}
-	if w.lens != "" {
-		args = append(args, "--lens", w.lens)
 	}
 	if w.attempts > 0 {
 		args = append(args, "--max-attempts", fmt.Sprint(w.attempts))
