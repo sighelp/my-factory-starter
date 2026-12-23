@@ -22,3 +22,8 @@ Report only: change neither the plan nor product files. Finish with the
 requested one-line JSON result: the boolean routing field named by the factory
 and an array of string `findings`. Set the routing field to true and use an
 empty findings array when satisfied.
+
+Keep notes, logs, and other artifacts for this run only in the supplied
+`Run folder`, beside its plan. Product files belong elsewhere in the target.
+Leave assembly-line definitions, machine configuration, logins, and other
+runs untouched. The factory commits run records separately from product work.

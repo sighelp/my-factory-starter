@@ -22,6 +22,7 @@ type call struct {
 	Instructions string   `json:"instructions"`
 	ConfigDir    string   `json:"config_dir"`
 	Login        string   `json:"login"`
+	Plan         string   `json:"plan"`
 }
 
 type world struct {
@@ -38,6 +39,10 @@ type world struct {
 	settings                        map[string]any
 	unrelated                       snapshot
 	targets                         map[string]snapshot
+	lineName, runName               string
+	taskPrefix, instructionMachine  string
+	omitTarget, onlyRemembered      bool
+	runs                            map[string]runFixture
 }
 
 func Register(sc *godog.ScenarioContext, source, agentBinary string) {
@@ -69,6 +74,7 @@ func Register(sc *godog.ScenarioContext, source, agentBinary string) {
 	w.registerMachines(sc)
 	w.registerConfiguration(sc)
 	w.registerAssemblyLine(sc)
+	w.registerRuns(sc)
 }
 
 func (w *world) env() []string {
@@ -108,7 +114,7 @@ func (w *world) copyFactory() error {
 			return err
 		}
 	}
-	for _, name := range []string{"main.go", "machine.go", "assembly_line.go", "go.mod", "go.sum", "factory", ".gitignore"} {
+	for _, name := range []string{"main.go", "machine.go", "assembly_line.go", "run.go", "go.mod", "go.sum", "factory", ".gitignore"} {
 		data, err := os.ReadFile(filepath.Join(w.source, name))
 		if err != nil {
 			return err
@@ -129,30 +135,8 @@ func (w *world) copyFactory() error {
 			return err
 		}
 	}
-	for _, name := range []string{"planner", "doer", "validator"} {
-		if err := w.machineConfig(name, "chosen-agent"); err != nil {
-			return err
-		}
-		for file, text := range map[string]string{"AGENTS.md": "", "auth.json": "{\"test\":\"login\"}\n", ".gitignore": "*\n!.gitignore\n!AGENTS.md\n!machine.json\n"} {
-			if file == "AGENTS.md" {
-				data, err := os.ReadFile(filepath.Join(w.source, "assembly-lines", "careful", "machines", name, file))
-				if err != nil {
-					return err
-				}
-				text = string(data)
-			}
-			if err := os.WriteFile(filepath.Join(w.machineDir(name), file), []byte(text), 0600); err != nil {
-				return err
-			}
-		}
-	}
-	graph, err := os.ReadFile(filepath.Join(w.source, "assembly-lines", "careful", "assembly-line.dot"))
-	if err != nil {
-		return err
-	}
-	if err := os.WriteFile(w.linePath(), graph, 0644); err != nil {
-		return err
-	}
+	w.runs = map[string]runFixture{}
+	w.lineName, w.runName = "careful", "tetris"
 	if _, err := w.git(w.repo, "init", "-q"); err != nil {
 		return err
 	}
@@ -172,17 +156,20 @@ func (w *world) run() error {
 	} else if strings.HasPrefix(w.target, w.repo+string(filepath.Separator)) {
 		w.beforeHead, _ = w.git(w.repo, "rev-parse", "--verify", "HEAD")
 	}
-	args := []string{}
-	if w.seed != "" {
+	args := []string{"--run", w.runName}
+	if !w.onlyRemembered && w.seed != "" {
 		seed, _ := filepath.Rel(w.repo, w.seed)
 		args = append(args, "--seed", seed)
 	}
-	if w.target != "" {
+	if !w.omitTarget && w.target != "" {
 		target, _ := filepath.Rel(w.repo, w.target)
 		if w.absTarget {
 			target = w.target
 		}
 		args = append(args, "--target", target)
+	}
+	if !w.onlyRemembered {
+		args = append(args, "--line", w.lineName)
 	}
 	if w.attempts > 0 {
 		args = append(args, "--max-attempts", fmt.Sprint(w.attempts))

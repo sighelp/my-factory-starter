@@ -11,7 +11,7 @@ import (
 )
 
 func (w *world) machineDir(name string) string {
-	return filepath.Join(w.repo, "factory", "assembly-lines", "careful", "machines", name)
+	return filepath.Join(w.target, ".assembly-lines", w.lineName, "machines", name)
 }
 
 func (w *world) machineInstructions(name, text string) error {
@@ -23,10 +23,11 @@ func (w *world) registerConfiguration(sc *godog.ScenarioContext) {
 	sc.Step(`^the doer's AGENTS.md says "([^"]*)"$`, func(text string) error { return w.machineInstructions("doer", text) })
 	sc.Step(`^the validator's AGENTS.md says "([^"]*)"$`, func(text string) error { return w.machineInstructions("validator", text) })
 	sc.Step(`^the doer was given "([^"]*)"$`, func(text string) error { return w.givenInstructions("doer", text, true) })
-	sc.Step(`^it was not given "([^"]*)"$`, func(text string) error { return w.givenInstructions("validator", text, false) })
+	sc.Step(`^it was not given "([^"]*)"$`, func(text string) error { return w.givenInstructions(w.instructionMachine, text, false) })
 }
 
 func (w *world) givenInstructions(name, text string, want bool) error {
+	w.instructionMachine = name
 	calls, err := w.machineCalls(name)
 	if err != nil {
 		return err

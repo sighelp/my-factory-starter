@@ -30,7 +30,7 @@ func TestMachineConfiguration(t *testing.T) {
 	}{
 		{"default Pi with no model overrides", []string{"", "", ""}, []string{"", "", ""}},
 		{"different harness and model per machine", []string{"pi", "claude", "codex"}, []string{"test/planner", "test-doer", "test-validator"}},
-		{"relative custom harness paths", []string{"../../../../bin/custom-agent", "../../../../bin/custom-agent", "../../../../bin/custom-agent"}, []string{"test/plan", "test/do", "test/check"}},
+		{"relative custom harness paths", []string{"../../../../../bin/custom-agent", "../../../../../bin/custom-agent", "../../../../../bin/custom-agent"}, []string{"test/plan", "test/do", "test/check"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := t.TempDir()
@@ -52,17 +52,17 @@ func TestMachineConfiguration(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			graph, err := os.ReadFile(filepath.Join("assembly-lines", "careful", "assembly-line.dot"))
+			graph, err := os.ReadFile(filepath.Join("..", "tetris", "tetris-005", ".assembly-lines", "careful", "assembly-line.dot"))
 			if err != nil {
 				t.Fatal(err)
 			}
-			write(filepath.Join(root, "assembly-lines", "careful", "assembly-line.dot"), string(graph))
+			write(filepath.Join(root, "output", ".assembly-lines", "careful", "assembly-line.dot"), string(graph))
 			write(filepath.Join(root, "seed.md"), "A test project.\n")
 			write(filepath.Join(root, "AGENTS.md"), "FOREIGN INSTRUCTIONS\n")
 			write(filepath.Join(root, "CLAUDE.md"), "FOREIGN INSTRUCTIONS\n")
 			write(filepath.Join(root, "output", "AGENTS.md"), "FOREIGN INSTRUCTIONS\n")
 			for i, role := range roles {
-				dir := filepath.Join(root, "assembly-lines", "careful", "machines", role)
+				dir := filepath.Join(root, "output", ".assembly-lines", "careful", "machines", role)
 				config, _ := json.Marshal(map[string]string{"harness": tc.harnesses[i], "model": tc.models[i]})
 				write(filepath.Join(dir, "machine.json"), string(config))
 				write(filepath.Join(dir, "AGENTS.md"), "Instructions belong exclusively to "+role+".\n")
@@ -76,7 +76,7 @@ func TestMachineConfiguration(t *testing.T) {
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			defer cancel()
-			cmd := exec.CommandContext(ctx, factory, "--seed", "seed.md", "--target", "output", "--line", "assembly-lines/careful")
+			cmd := exec.CommandContext(ctx, factory, "--seed", "seed.md", "--target", "output", "--run", "example", "--line", "careful")
 			cmd.Dir = root
 			cmd.Env = append(os.Environ(),
 				"PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"),
@@ -122,7 +122,7 @@ func TestMachineConfiguration(t *testing.T) {
 				if index < 0 {
 					t.Fatalf("unknown machine %q", call.Machine)
 				}
-				if call.ConfigDir != filepath.Join(root, "assembly-lines", "careful", "machines", call.Machine) || call.Login != "own" {
+				if call.ConfigDir != filepath.Join(root, "output", ".assembly-lines", "careful", "machines", call.Machine) || call.Login != "own" {
 					t.Fatalf("wrong configuration or login for %s", call.Machine)
 				}
 				gotModel := ""

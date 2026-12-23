@@ -62,6 +62,7 @@ func (w *world) registerMachines(sc *godog.ScenarioContext) {
 	sc.Step(`^it was not given the work for the first task$`, func() error { return w.validationWork("alpha.txt", false) })
 	sc.Step(`^the validator's lens is testability$`, func() error { return w.machineInstructions("validator", "Lens: testability") })
 	sc.Step(`^the validator was given "([^"]*)"$`, func(text string) error {
+		w.instructionMachine = "validator"
 		calls, err := w.machineCalls("validator")
 		if err != nil {
 			return err
@@ -98,7 +99,7 @@ func (w *world) machineCalls(machine string) ([]call, error) {
 	}
 	filtered := []call{}
 	for _, c := range calls {
-		if c.Machine == machine {
+		if c.Machine == machine && c.Plan == w.plan() {
 			filtered = append(filtered, c)
 		}
 	}

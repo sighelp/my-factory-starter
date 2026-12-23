@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -19,30 +20,23 @@ func main() {
 	}
 }
 
-func run() error {
-	seed := flag.String("seed", "", "seed file (required)")
+func run() (runErr error) {
+	seed := flag.String("seed", "", "seed file (required for a new run)")
 	target := flag.String("target", "", "target folder (required)")
 	maxAttempts := flag.Int("max-attempts", 3, "maximum attempts per task")
-	lineDir := flag.String("line", "assembly-lines/careful", "assembly line directory")
+	lineDir := flag.String("line", "", "assembly line name in the target")
+	runName := flag.String("run", "", "run name (required for a build)")
 	check := flag.Bool("check-line", false, "validate the assembly line without calling machines")
 	flag.Parse()
-	line, err := readLine(*lineDir)
-	if err != nil {
-		return err
-	}
 	if *check {
+		if *target == "" || *lineDir == "" {
+			return fmt.Errorf("--check-line needs --target and --line")
+		}
+		if _, err := readLine(filepath.Join(*target, ".assembly-lines", *lineDir)); err != nil {
+			return err
+		}
 		fmt.Println("assembly line accepted")
 		return nil
-	}
-	if *seed == "" {
-		return fmt.Errorf("no seed: --seed is required")
-	}
-	seedPath, err := filepath.Abs(*seed)
-	if err != nil {
-		return err
-	}
-	if info, err := os.Stat(seedPath); err != nil || info.IsDir() {
-		return fmt.Errorf("no seed: %s is not a file", seedPath)
 	}
 	if *target == "" {
 		return fmt.Errorf("a target is required: use --target")
@@ -51,6 +45,18 @@ func run() error {
 		return fmt.Errorf("--max-attempts must be at least 1")
 	}
 	targetPath, err := filepath.Abs(*target)
+	if err != nil {
+		return err
+	}
+	job, err := findRun(targetPath, *runName, *lineDir, *seed)
+	if err != nil {
+		return err
+	}
+	seedPath := job.Seed
+	if info, err := os.Stat(seedPath); err != nil || info.IsDir() {
+		return fmt.Errorf("no seed: %s is not a file", seedPath)
+	}
+	line, err := readLine(filepath.Join(targetPath, ".assembly-lines", job.Line))
 	if err != nil {
 		return err
 	}
@@ -66,8 +72,18 @@ func run() error {
 			return err
 		}
 	}
-	plan := filepath.Join(targetPath, ".factory", "plan.md")
-	files := fmt.Sprintf("Seed: %s\nPlan: %s\n", seedPath, plan)
+	if err := job.save(); err != nil {
+		return err
+	}
+	runPath, err := filepath.Rel(targetPath, job.dir)
+	if err != nil {
+		return err
+	}
+	// Record run notes and the unfinished plan even when an invocation fails.
+	// Product work is accepted and committed separately.
+	defer func() { runErr = errors.Join(runErr, commit(targetPath, "Update run record", runPath)) }()
+	plan := filepath.Join(job.dir, "plan.md")
+	files := fmt.Sprintf("Seed: %s\nPlan: %s\nRun folder: %s\n", seedPath, plan, job.dir)
 	findings := []string{}
 	work := ""
 	pending := false
@@ -85,7 +101,7 @@ func run() error {
 				if message == "" {
 					message = "Implement task"
 				}
-				if err := commit(targetPath, message, "."); err != nil {
+				if err := commit(targetPath, message, ".", ":(exclude).assembly-lines"); err != nil {
 					return err
 				}
 				prompt += "Phase: record committed task\nCommitted work: " + work + "\n"
@@ -100,7 +116,7 @@ func run() error {
 			feedback, _ := json.Marshal(findings)
 			prompt += "Phase: implement task\nValidator findings from the previous attempts: " + string(feedback) + "\n"
 		case "validator":
-			changes, err := git(targetPath, "status", "--short", "--untracked-files=all", "--", ".", ":(exclude).factory")
+			changes, err := git(targetPath, "status", "--short", "--untracked-files=all", "--", ".", ":(exclude).assembly-lines")
 			if err != nil {
 				return err
 			}
@@ -127,7 +143,7 @@ func run() error {
 		}
 		switch node {
 		case "planner":
-			if err := commit(targetPath, "Update target plan", ".factory/plan.md"); err != nil {
+			if err := commit(targetPath, "Update run record", runPath); err != nil {
 				return err
 			}
 			pending, attempts, findings = false, 0, []string{}
@@ -153,11 +169,11 @@ func run() error {
 	return nil
 }
 
-func commit(target, message, path string) error {
-	if _, err := git(target, "add", "-A", "--", path); err != nil {
+func commit(target, message string, paths ...string) error {
+	if _, err := git(target, append([]string{"add", "-A", "--"}, paths...)...); err != nil {
 		return err
 	}
-	changes, err := git(target, "diff", "--cached", "--name-only", "--", path)
+	changes, err := git(target, append([]string{"diff", "--cached", "--name-only", "--"}, paths...)...)
 	if err != nil {
 		return err
 	}
@@ -165,7 +181,7 @@ func commit(target, message, path string) error {
 		return nil
 	}
 	// Scope both staging and committing to preserve unrelated index entries.
-	_, err = git(target, "commit", "--only", "-qm", message, "--", path)
+	_, err = git(target, append([]string{"commit", "--only", "-qm", message, "--"}, paths...)...)
 	return err
 }
 

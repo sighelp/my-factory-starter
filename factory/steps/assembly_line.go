@@ -11,7 +11,7 @@ import (
 )
 
 func (w *world) linePath() string {
-	return filepath.Join(w.repo, "factory", "assembly-lines", "careful", "assembly-line.dot")
+	return filepath.Join(w.target, ".assembly-lines", w.lineName, "assembly-line.dot")
 }
 
 func (w *world) editLine(edit func(string) string) error {
@@ -74,10 +74,13 @@ func (w *world) registerAssemblyLine(sc *godog.ScenarioContext) {
 		return w.reported(fmt.Sprintf("the result of validator has no field %q", field))
 	})
 	sc.Step(`^this assembly line:$`, func(graph *godog.DocString) error {
+		if err := w.addLine("careful", true); err != nil {
+			return err
+		}
 		return os.WriteFile(w.linePath(), []byte(graph.Content), 0644)
 	})
 	sc.Step(`^the factory reads the assembly line$`, func() error {
-		cmd := exec.Command(filepath.Join(w.repo, "bin", "factory"), "--check-line")
+		cmd := exec.Command(filepath.Join(w.repo, "bin", "factory"), "--check-line", "--target", w.target, "--line", w.lineName)
 		cmd.Dir, cmd.Env = w.repo, w.env()
 		output, err := cmd.CombinedOutput()
 		w.output, w.runErr = string(output), err

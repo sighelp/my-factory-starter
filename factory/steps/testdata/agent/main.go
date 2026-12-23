@@ -120,21 +120,38 @@ func main() {
 	if login == "" {
 		panic("test harness has no login or test provider key")
 	}
+	pathInPrompt := func(label string) string {
+		for _, line := range strings.Split(prompt, "\n") {
+			if strings.HasPrefix(line, label+": ") {
+				return strings.TrimPrefix(line, label+": ")
+			}
+		}
+		panic("missing " + label)
+	}
+	plan := pathInPrompt("Plan")
+	runFolder := pathInPrompt("Run folder")
+	if filepath.Dir(plan) != runFolder {
+		panic("plan is outside the run folder")
+	}
+	notes, _ := os.ReadFile(filepath.Join(runFolder, "events.log"))
+	write(filepath.Join(runFolder, "events.log"), string(notes)+role+"\n")
 	head, _ := exec.Command("git", "rev-parse", "--verify", "HEAD").Output()
 	log, err := os.OpenFile(filepath.Join(state, "calls.jsonl"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0644)
 	must(err)
-	must(json.NewEncoder(log).Encode(map[string]any{"agent": filepath.Base(os.Args[0]), "machine": role, "cwd": cwd, "args": os.Args[1:], "prompt": prompt, "head": strings.TrimSpace(string(head)), "config_dir": configDir, "instructions": instructions, "login": login}))
+	must(json.NewEncoder(log).Encode(map[string]any{"agent": filepath.Base(os.Args[0]), "machine": role, "cwd": cwd, "args": os.Args[1:], "prompt": prompt, "head": strings.TrimSpace(string(head)), "config_dir": configDir, "instructions": instructions, "login": login, "plan": plan}))
 	must(log.Close())
 	entries, err := os.ReadDir(filepath.Join(state, "prompts"))
 	must(err)
 	write(filepath.Join(state, "prompts", fmt.Sprintf("%03d.txt", len(entries)+1)), prompt)
-	plan := filepath.Join(cwd, ".factory", "plan.md")
 	result := map[string]any{}
 	const finding = "Add a focused test for the current task."
 	switch role {
 	case "planner":
 		if _, err := os.Stat(plan); os.IsNotExist(err) {
 			text := "- [ ] alpha\n- [ ] beta\n"
+			if strings.Contains(read(pathInPrompt("Seed")), "Snake") {
+				text = "- [ ] snake-alpha\n- [ ] snake-beta\n"
+			}
 			if opts.Prose {
 				text = "Remaining: alpha, beta\n"
 			}
@@ -194,7 +211,7 @@ func main() {
 		if data, err := os.ReadFile(countPath); err == nil {
 			must(json.Unmarshal(data, &counts))
 		}
-		key := cwd
+		key := plan
 		counts[key]++
 		data, err := json.Marshal(counts)
 		must(err)

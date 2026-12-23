@@ -115,15 +115,24 @@ func (w *world) registerMore(sc *godog.ScenarioContext) {
 				return err
 			}
 		}
-		return w.cleanTarget()
+		// Line configuration belongs to the target now, but is not product
+		// work. A run must not stage or commit those setup changes.
+		status, err := w.git(w.target, "status", "--porcelain", "--", ".", ":(exclude).assembly-lines")
+		if err != nil {
+			return err
+		}
+		if status != "" {
+			return fmt.Errorf("uncommitted product work: %s", status)
+		}
+		return nil
 	})
 	sc.Step(`^the factory has staged and unstaged changes$`, w.dirtyFactory)
-	sc.Step(`^no target is chosen$`, func() { w.target = "" })
+	sc.Step(`^no target is chosen$`, func() { w.omitTarget = true })
 	sc.Step(`^it reports that a target is required$`, func() error { return w.reported("a target is required") })
 	sc.Step(`^the factory's own files and unrelated uncommitted changes are as they were$`, w.unchangedUnrelated)
 	sc.Step(`^the target folder does not exist$`, func() error { return os.RemoveAll(w.target) })
 	sc.Step(`^the target uses the containing repository$`, w.containingRepository)
-	sc.Step(`^the target is outside any Git repository$`, func() { w.target = filepath.Join(w.root, "standalone") })
+	sc.Step(`^the target is outside any Git repository$`, w.standaloneTarget)
 	sc.Step(`^the target is a Git repository$`, func() error {
 		if err := w.succeeded(); err != nil {
 			return err
@@ -137,7 +146,7 @@ func (w *world) registerMore(sc *godog.ScenarioContext) {
 	sc.Step(`^the targets "([^"]*)" and "([^"]*)" each have their own completed plan and committed work$`, w.separateTargets)
 }
 
-func (w *world) plan() string { return filepath.Join(w.target, ".factory", "plan.md") }
+func (w *world) plan() string { return filepath.Join(w.runDir(), "plan.md") }
 
 func absent(path string) error {
 	_, err := os.Stat(path)
@@ -186,6 +195,7 @@ func (w *world) givenPlan(done int) error {
 	}
 	var plan strings.Builder
 	for i, name := range []string{"alpha", "beta", "gamma"} {
+		name = w.taskPrefix + name
 		mark := " "
 		if i < done {
 			mark = "x"
@@ -313,7 +323,7 @@ func (w *world) workFiles() ([][]string, error) {
 		}
 		var products []string
 		for _, name := range strings.Split(text, "\n") {
-			if name != "" && !strings.HasPrefix(name, ".factory/") {
+			if name != "" && !strings.HasPrefix(name, ".assembly-lines/") {
 				products = append(products, name)
 			}
 		}
@@ -325,8 +335,10 @@ func (w *world) workFiles() ([][]string, error) {
 }
 
 func (w *world) workCount(want int) error {
-	if err := w.succeeded(); err != nil {
-		return err
+	if want > 0 {
+		if err := w.succeeded(); err != nil {
+			return err
+		}
 	}
 	work, err := w.workFiles()
 	if err != nil {
@@ -361,7 +373,7 @@ func (w *world) committedProduct(name string) error {
 }
 
 func (w *world) committedPlan() error {
-	got, err := w.git(w.target, "show", "HEAD:./.factory/plan.md")
+	got, err := w.git(w.target, "show", "HEAD:./.assembly-lines/"+w.lineName+"/runs/"+w.runName+"/plan.md")
 	if err != nil {
 		return err
 	}

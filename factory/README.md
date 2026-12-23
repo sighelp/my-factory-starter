@@ -6,55 +6,58 @@ When the line returns to the planner, the factory commits the work before
 asking the planner to mark it done. Rejected findings return to the doer as
 subtasks, up to the attempt limit.
 
-## Homework 004: the assembly line
+## Homework 005: runs and targets
 
-The line and its machines live together under
-**`factory/assembly-lines/careful/`**:
+The factory source stays in `factory/`. Assembly lines now belong to the
+**target they build**, with each named run kept on its chosen line:
 
 ```text
-assembly-lines/careful/
-  assembly-line.dot
-  machines/
-    planner/
-      AGENTS.md
-      machine.json
-      CLAUDE.md
-      config.toml
-      .gitignore
-    doer/
-      ...
-    validator/
-      ...
+tetris/tetris-005/
+  .assembly-lines/
+    careful/
+      assembly-line.dot
+      machines/
+        planner/    AGENTS.md, machine.json, ignored login, harness settings
+        doer/
+        validator/
+      runs/
+        tetris/
+          run.json
+          plan.md
+          ...       notes and artifacts kept by the machines
+    quick/
+      assembly-line.dot
+      machines/
+        planner/
+        doer/
 ```
 
-`assembly-line.dot` owns the route:
+`careful` retains your GPT models and visual-appeal validator. `quick` has its
+own planner and doer with the same settings and routes straight from doer to
+planner, without validation. Both lines are ready; no real run has been started
+in this fresh target.
 
-```dot
-digraph assembly_line {
-  start -> planner
-  planner -> doer       [label="not complete"]
-  planner -> finish     [label="complete"]
-  doer -> validator
-  validator -> doer     [label="not satisfied"]
-  validator -> planner  [label="satisfied"]
-}
-```
+A new run saves its line and resolved seed path in `run.json`. Later
+invocations need only the run name and target. A run name is unique across
+all lines in that target; supplying different line or seed settings is refused.
+The factory stores no run registry or plan of its own.
 
-A label names a boolean result field; `not <field>` takes its false branch.
-An unlabelled edge always runs. The factory asks each machine for the fields
-on its outgoing edges, then routes on its JSON result. It does not read the
-plan. Only the planner can route to `finish`.
+Each machine receives the seed, plan, and run-folder paths. Its `AGENTS.md`
+keeps notes and run artifacts beside the plan. The factory commits the run's
+whole folder separately from product work, including on an attempt-limit or
+machine-result error. Product commits exclude all of `.assembly-lines/` and
+preserve unrelated staged and unstaged edits.
 
-To run without validation, replace the three edges involving the validator
-with `doer -> planner`. The validator folder can stay in place: machines
-absent from the graph are neither loaded nor called. No Go changes are needed.
+A graph label names a boolean result field; `not <field>` takes its false
+branch. An unlabelled edge always runs. The factory requests the fields on
+each machine's outgoing edges, then routes on its JSON result. It never reads
+the plan. Only the planner can route to `finish`.
 
-The reader accepts named or quoted nodes, directed edge chains, comments,
-optional semicolons, and attribute lists. Display attributes do not affect
-routing. Use explicit labels on edges; subgraphs, ports, HTML labels, and
-inherited edge labels are outside this routing subset of DOT. Invalid syntax,
-missing machine instructions, ambiguous branches, and nodes with no path to
-`finish` are rejected before any machine is called. Graphviz does not need to
+The DOT reader accepts named or quoted nodes, directed edge chains, comments,
+optional semicolons, and attribute lists. Use explicit labels on edges;
+subgraphs, ports, HTML labels, and inherited edge labels are outside this
+routing subset. Missing machines, ambiguous branches, and nodes without a
+path to `finish` are refused before calling any machine. Graphviz need not
 be installed.
 
 `AGENTS.md` defines each machine's job. The live follow-up first used the
@@ -95,10 +98,10 @@ from the repository root:
 
 ```sh
 for machine in planner doer validator; do
-  cp "$HOME/.pi/agent/auth.json" "factory/assembly-lines/careful/machines/$machine/auth.json"
-  chmod 600 "factory/assembly-lines/careful/machines/$machine/auth.json"
+  cp "$HOME/.pi/agent/auth.json" "tetris/tetris-005/.assembly-lines/careful/machines/$machine/auth.json"
+  chmod 600 "tetris/tetris-005/.assembly-lines/careful/machines/$machine/auth.json"
 done
-git check-ignore factory/assembly-lines/careful/machines/*/auth.json
+git check-ignore tetris/tetris-005/.assembly-lines/careful/machines/*/auth.json
 ```
 
 Each machine's `.gitignore` allows only authored configuration. Credentials,
@@ -158,41 +161,48 @@ Antigravity is not supported by the course's configuration-isolation recipe.
 
 ## Run
 
-From the repository root, validate the line without contacting an agent:
+From the repository root, check either line without contacting an agent:
 
 ```sh
-bin/factory --check-line
+bin/factory --target tetris/tetris-005 --line careful --check-line
+bin/factory --target tetris/tetris-005 --line quick --check-line
 ```
 
-After login setup, build a fresh target by running the whole line:
+After login setup, start a new named run:
 
 ```sh
-bin/factory --seed tetris/spec.md --target tetris/tetris-004
-npm --prefix tetris/tetris-004 start
+bin/factory --run tetris --target tetris/tetris-005 --line careful --seed tetris/spec.md
 ```
 
-`--all` and one-pass operation have been removed: the line controls when to
-continue, retry, and stop. The launcher resolves the default line relative to
-itself. `--line <folder>` selects a line directory containing
-`assembly-line.dot` and `machines/`, replacing `--machines`.
-`--max-attempts <number>` limits attempts per task; the default is three.
+Then resume it with its name and target alone:
 
-Both `--seed` and `--target` are required for a build. Relative seed, target,
-and explicit `--line` paths resolve from the caller's working directory.
-A target keeps its own plan in `.factory/plan.md`. A fresh target starts fresh;
-selecting an existing one resumes it. The factory never reads the plan's contents.
+```sh
+bin/factory --run tetris --target tetris/tetris-005
+```
 
-Work and plan commits include only the selected target, preserving unrelated
-staged and unstaged edits. A successful run also commits the planner's final
-update. Exhausting the task's attempt limit leaves its work uncommitted and
-its task unfinished. The factory prints each machine's result and prints
-`factory stopped` on reaching `finish`.
+The factory runs the whole line; `--all` is no longer used. `--max-attempts N`
+limits attempts per task (default: three). `--line` now names a folder under
+the target's `.assembly-lines/`, rather than an arbitrary path. Relative
+seed and target paths resolve from the caller's working directory. The seed
+must still exist when resuming a run.
 
-Each answer's last line that parses as JSON is its result. The current line
-asks the planner for `complete`, the doer for a work description in `task`,
-and the validator for `satisfied` and a string array `findings`. Changing the
-edge labels changes the requested routing fields. An unreadable result, a
-missing routing field, or a routing field that is not boolean stops the run.
+To build another project, put its seed wherever you choose and copy a line,
+including its machines and ignored login copies, into that target's
+`.assembly-lines/`. Omit the line's `runs/` folder when copying. Start a new
+run there with its own name, line, and seed. Each line owns its machines, so
+models and instructions can differ between lines.
+
+Earlier generations keep their homework-era plans. To resume one with this
+factory, place a line in that target, move its `.factory/plan.md` into
+`.assembly-lines/<line>/runs/<run>/plan.md`, and invoke a new run with the
+original seed and that line. No automatic migration changes older games.
+
+The factory prints each machine's result and `factory stopped` on reaching
+`finish`. Each answer's last line that parses as JSON is its result. The
+current careful line asks the planner for `complete`, the doer for a work
+description in `task`, and the validator for `satisfied` and string-array
+`findings`. An unreadable result or missing/non-boolean routing field stops
+the invocation.
 
 ## Checks
 
@@ -214,7 +224,7 @@ They validate invocation contracts without contacting real agents.
 The `@real-agent` examples remain optional live-agent checks; the supplied
 step definitions currently cover the default suite. To try real behavior,
 use the course README's commands with your configured harnesses. Keep earlier
-generations intact when building a new target. Homework 004 has no optional
+generations intact when building a new target. Homework 005 has no optional
 follow-up or bonus section.
 
 ## Live follow-up results — 23 December 2026
