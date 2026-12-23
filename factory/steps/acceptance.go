@@ -44,14 +44,14 @@ func (w *world) registerMore(sc *godog.ScenarioContext) {
 	sc.Step(`^the agent was pointed at the plan and at the seed$`, w.pointedAtFiles)
 	sc.Step(`^the agent was asked for a result with the field "complete"$`, w.askedForResult)
 	sc.Step(`^the agent says "([^"]*)" before its result$`, func(text string) error { return w.configure("chatter", text) })
-	sc.Step(`^the factory runs to completion$`, func() error { return w.run(true) })
+	sc.Step(`^the factory runs to completion$`, func() error { return w.run() })
 	sc.Step(`^the agent has been called once$`, w.calledOnce)
 	sc.Step(`^the factory has stopped$`, func() error {
 		// An invalid result is a stopped factory too; its error is checked separately.
 		if !w.ran {
 			return fmt.Errorf("factory has not completed an invocation")
 		}
-		if w.runErr != nil && !strings.Contains(w.output, "pass hit its limit") && !strings.Contains(w.output, "could not read the validator's result") {
+		if w.runErr != nil && !strings.Contains(w.output, "task hit its limit") && !strings.Contains(w.output, "could not read the validator's result") {
 			return w.succeeded()
 		}
 		return nil
@@ -132,7 +132,7 @@ func (w *world) registerMore(sc *godog.ScenarioContext) {
 		return err
 	})
 	sc.Step(`^the factory builds the target "([^"]*)" to completion$`, w.buildTarget)
-	sc.Step(`^the factory builds the same target using its absolute path$`, func() error { w.absTarget = true; return w.run(true) })
+	sc.Step(`^the factory builds the same target using its absolute path$`, func() error { w.absTarget = true; return w.run() })
 	sc.Step(`^the target "([^"]*)" is unchanged$`, w.unchangedTarget)
 	sc.Step(`^the targets "([^"]*)" and "([^"]*)" each have their own completed plan and committed work$`, w.separateTargets)
 }
@@ -234,8 +234,8 @@ func (w *world) exactTasks(first, second string) error {
 }
 
 func (w *world) taskState(index int, done bool) error {
-	// A pass that reaches its attempt limit must leave top-level tasks undone.
-	if w.runErr != nil && !strings.Contains(w.output, "pass hit its limit") {
+	// A task that reaches its attempt limit must leave top-level tasks undone.
+	if w.runErr != nil && !strings.Contains(w.output, "task hit its limit") {
 		return w.succeeded()
 	}
 	data, err := os.ReadFile(w.plan())
@@ -397,12 +397,13 @@ func (w *world) pointedAtFiles() error {
 	if err != nil {
 		return err
 	}
-	if len(calls) != 1 {
-		return fmt.Errorf("wanted one agent call, got %d", len(calls))
+	if len(calls) != 3 {
+		return fmt.Errorf("wanted three doer calls, got %d", len(calls))
 	}
-	c := calls[0]
-	if c.Cwd != w.target || !strings.Contains(c.Prompt, w.seed) || !strings.Contains(c.Prompt, w.plan()) {
-		return fmt.Errorf("agent cwd or seed/plan paths are wrong: %+v", c)
+	for _, c := range calls {
+		if c.Cwd != w.target || !strings.Contains(c.Prompt, w.seed) || !strings.Contains(c.Prompt, w.plan()) {
+			return fmt.Errorf("agent cwd or seed/plan paths are wrong: %+v", c)
+		}
 	}
 	return nil
 }
@@ -566,7 +567,7 @@ func (w *world) targetSnapshot(target string) (snapshot, error) {
 
 func (w *world) buildTarget(name string) error {
 	w.target, w.absTarget = filepath.Join(w.repo, name), false
-	if err := w.run(true); err != nil {
+	if err := w.run(); err != nil {
 		return err
 	}
 	if err := w.succeeded(); err != nil {

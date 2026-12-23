@@ -18,13 +18,16 @@ type machine struct {
 	instructions string
 }
 
-func loadMachines(root string) ([]machine, error) {
+func loadMachines(root string, names []string) (map[string]machine, error) {
 	root, err := filepath.Abs(root)
 	if err != nil {
 		return nil, err
 	}
-	var machines []machine
-	for _, name := range []string{"planner", "doer", "validator"} {
+	machines := map[string]machine{}
+	for _, name := range names {
+		if name == "start" || name == "finish" {
+			continue
+		}
 		m := machine{name: name, dir: filepath.Join(root, name), Harness: "pi"}
 		data, err := os.ReadFile(filepath.Join(m.dir, "machine.json"))
 		if err == nil {
@@ -45,10 +48,13 @@ func loadMachines(root string) ([]machine, error) {
 			return nil, fmt.Errorf("%s instructions: %w", name, err)
 		}
 		m.instructions = string(data)
+		if _, err := exec.LookPath(m.Harness); err != nil {
+			return nil, fmt.Errorf("could not run the %s: %w", name, err)
+		}
 		if !m.canSignIn() {
 			return nil, fmt.Errorf("%s cannot sign in: copy its login into %s or set its provider API key (api_key_env in machine.json)", name, m.dir)
 		}
-		machines = append(machines, m)
+		machines[name] = m
 	}
 	return machines, nil
 }
@@ -139,10 +145,7 @@ func (m machine) call(target, prompt string) (result, error) {
 		if err := json.Unmarshal([]byte(raw), &r); err != nil {
 			break
 		}
-		if m.name == "planner" && r.Complete == nil {
-			break
-		}
-		if m.name == "validator" && (r.Satisfied == nil || r.Findings == nil) {
+		if r == nil {
 			break
 		}
 		fmt.Printf("%s: %s\n", m.name, raw)

@@ -189,14 +189,12 @@ func main() {
 			fmt.Println("I inspected the work but this is prose without JSON.")
 			return
 		}
-		text := read(plan)
-		task := nextTask(text, opts.Prose)
 		counts := map[string]int{}
 		countPath := filepath.Join(state, "validation-counts.json")
 		if data, err := os.ReadFile(countPath); err == nil {
 			must(json.Unmarshal(data, &counts))
 		}
-		key := cwd + ":" + task
+		key := cwd
 		counts[key]++
 		data, err := json.Marshal(counts)
 		must(err)

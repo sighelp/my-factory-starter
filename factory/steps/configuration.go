@@ -11,7 +11,7 @@ import (
 )
 
 func (w *world) machineDir(name string) string {
-	return filepath.Join(w.repo, "factory", "machines", name)
+	return filepath.Join(w.repo, "factory", "assembly-lines", "careful", "machines", name)
 }
 
 func (w *world) machineInstructions(name, text string) error {

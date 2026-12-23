@@ -63,11 +63,12 @@ func Register(sc *godog.ScenarioContext, source, agentBinary string) {
 	})
 	sc.Step(`^no harness is chosen$`, func() { w.agent = "" })
 	sc.Step(`^no harness is chosen for the validator$`, func() error { return w.machineConfig("validator", "") })
-	sc.Step(`^the factory runs one pass$`, func() error { return w.run(false) })
+	sc.Step(`^the factory runs$`, func() error { return w.run() })
 	sc.Step(`^pi has been called$`, func() error { return w.called("pi", true) })
 	w.registerMore(sc)
 	w.registerMachines(sc)
 	w.registerConfiguration(sc)
+	w.registerAssemblyLine(sc)
 }
 
 func (w *world) env() []string {
@@ -107,7 +108,7 @@ func (w *world) copyFactory() error {
 			return err
 		}
 	}
-	for _, name := range []string{"main.go", "machine.go", "go.mod", "go.sum", "factory", ".gitignore"} {
+	for _, name := range []string{"main.go", "machine.go", "assembly_line.go", "go.mod", "go.sum", "factory", ".gitignore"} {
 		data, err := os.ReadFile(filepath.Join(w.source, name))
 		if err != nil {
 			return err
@@ -134,7 +135,7 @@ func (w *world) copyFactory() error {
 		}
 		for file, text := range map[string]string{"AGENTS.md": "", "auth.json": "{\"test\":\"login\"}\n", ".gitignore": "*\n!.gitignore\n!AGENTS.md\n!machine.json\n"} {
 			if file == "AGENTS.md" {
-				data, err := os.ReadFile(filepath.Join(w.source, "machines", name, file))
+				data, err := os.ReadFile(filepath.Join(w.source, "assembly-lines", "careful", "machines", name, file))
 				if err != nil {
 					return err
 				}
@@ -144,6 +145,13 @@ func (w *world) copyFactory() error {
 				return err
 			}
 		}
+	}
+	graph, err := os.ReadFile(filepath.Join(w.source, "assembly-lines", "careful", "assembly-line.dot"))
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(w.linePath(), graph, 0644); err != nil {
+		return err
 	}
 	if _, err := w.git(w.repo, "init", "-q"); err != nil {
 		return err
@@ -155,7 +163,7 @@ func (w *world) copyFactory() error {
 	return err
 }
 
-func (w *world) run(all bool) error {
+func (w *world) run() error {
 	w.beforeHead = ""
 	if _, err := os.Stat(w.target); err == nil {
 		if head, err := w.git(w.target, "rev-parse", "--verify", "HEAD"); err == nil {
@@ -175,9 +183,6 @@ func (w *world) run(all bool) error {
 			target = w.target
 		}
 		args = append(args, "--target", target)
-	}
-	if all {
-		args = append(args, "--all")
 	}
 	if w.attempts > 0 {
 		args = append(args, "--max-attempts", fmt.Sprint(w.attempts))
