@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "start": "node snake.js"
+    "start": "node snake.js",
+    "test": "python3 test/snake_terminal.py"
   }
 }
