@@ -8,6 +8,6 @@
   - [x] Fix the validator finding: at widths 12–21, the controls do not explain Space or Q, and at 30 columns the rotation arrow is ambiguous. Added explicit key labels to the existing border and footer rows. Regression tests pass, and `npm start` stays within 24 rows through game over at every pseudo-terminal width from 12 to 50.
   - [x] Fix the validator finding: at 12–18 columns the rotation label is `↑Turn`, and the test accepts it instead of requiring `Up: rotate`. The top border now shows `Up: rotate`, with movement, drop, and quit still labeled; tests require the exact rotation label at every tested width.
   - [x] Fix the validator finding: at 12–14 columns ambiguous-width Unicode in the border can wrap and exceed 24 rows; the test currently only counts JavaScript characters. Frames now use printable ASCII only, and tests enforce that before counting cells. Verified startup through game over and terminal restoration in a 24-row pseudo-terminal at every width from 12 to 55.
-- [ ] Implement piece spawning, movement, rotation, gravity, collision, line clearing, scoring, and game over.
+- [x] Implement piece spawning, movement, rotation, gravity, collision, line clearing, scoring, and game over.
 - [ ] Add terminal controls and rendering; keep the board, borders, score, controls, and game-over message within 24 rows at all times.
 - [ ] Test gameplay, verify `npm start` and the 24-row limit during play and at game over, and confirm the terminal is restored on exit.
