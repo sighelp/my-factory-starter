@@ -2,10 +2,7 @@
 
 const { emitKeypressEvents } = require('node:readline');
 const Game = require('./game');
-
-const MOVEMENT = 'Left/Right/Down: move';
-const CONTROLS = `${MOVEMENT}  Up: rotate  Space: drop  Q: quit`;
-const GAME_OVER = 'Game over! Q: quit';
+const layout = require('./render');
 
 function main() {
   const { stdin, stdout } = process;
@@ -16,63 +13,13 @@ function main() {
   let gravity;
 
   function render() {
-    const board = game.view();
-    const columns = stdout.columns || Infinity;
-    const rows = stdout.rows || Infinity;
-    const minColumns = board[0].length + 2;
-    const minRows = board.length + 4;
-    playable = columns >= minColumns && rows >= minRows;
-    const fit = (...options) => options.find(text => text.length <= columns)
-      ?? options.at(-1).slice(0, columns);
-
-    if (!playable) {
-      const status = game.over ? 'Game over!' : 'Paused';
-      const message = fit(`${status} - need ${minColumns}x${minRows}; Q: quit`,
-        `${status} ${minColumns}x${minRows} Q`, status);
-      stdout.write(`\x1b[H\x1b[J${message}`);
-      return;
-    }
-
-    const wide = columns >= board[0].length * 2 + 2;
-    const innerWidth = board[0].length * (wide ? 2 : 1);
-    // Printable ASCII keeps one cell per character even in CJK width modes.
-    const border = (label = '') => `+${label.padEnd(innerWidth, '-')}+`;
-    const filled = wide ? '[]' : '#';
-    const empty = wide ? '  ' : ' ';
-    let header = fit(`Terminal Tetris  |  Score: ${game.score}`, `Score: ${game.score}`, `S:${game.score}`);
-    let top = border();
-    let bottom = border();
-    let footer = CONTROLS;
-
-    // Narrow terminals share the existing border rows with the key legend.
-    if (game.over) {
-      footer = GAME_OVER;
-      if (columns < GAME_OVER.length) {
-        bottom = border('Q: quit');
-        footer = 'Game over!';
-      }
-    } else if (columns < CONTROLS.length) {
-      top = border(wide ? 'Up: rotate  Q: quit' : 'Up: rotate');
-      bottom = border(wide ? 'Space: drop' : 'Space:drop');
-      footer = fit(MOVEMENT, 'Arrows: move');
-      if (!wide) {
-        const score = game.score;
-        header = fit(`Score: ${score}  Q: quit`, `S:${score} Q:quit`, `${score} Q:quit`,
-          `${score.toExponential(0).replace('e+', 'e')} Q:quit`);
-      }
-    }
-
-    const frame = [
-      header,
-      top,
-      ...board.map(row => `|${row.map(cell => cell ? filled : empty).join('')}|`),
-      bottom,
-      footer,
-    ];
+    const frame = layout(game, stdout.columns || Infinity, stdout.rows || Infinity);
+    playable = frame.playable;
     // Clear each row before writing. CR cancels pending wrap at the right margin.
+    // A paused frame also clears the board left behind by a terminal resize.
     stdout.write(stdout.isTTY
-      ? `\x1b[H${frame.map(line => `\x1b[K${line}`).join('\r\n')}`
-      : `${frame.join('\n')}\n`);
+      ? `\x1b[H${playable ? '' : '\x1b[J'}${frame.lines.map(line => `\x1b[K${line}`).join('\r\n')}`
+      : `${frame.lines.join('\n')}\n`);
     if (game.over) clearInterval(gravity);
   }
 

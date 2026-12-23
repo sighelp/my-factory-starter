@@ -66,6 +66,31 @@ test('npm start handles hard drops through game over and exits on EOF', { timeou
   assert.equal(lines.at(-1), 'Game over! Q: quit');
 });
 
+test('arrow keys move and rotate the piece before Space drops it', { timeout: 5000 }, async t => {
+  const child = spawn(process.execPath, ['-e', "Math.random = () => 0.99; require('./src/index')"], {
+    cwd: resolve(__dirname, '..'),
+  });
+  t.after(() => child.stdin.destroy());
+  let output = '';
+  child.stdout.setEncoding('utf8').on('data', chunk => { output += chunk; });
+  child.stdin.end('\x1b[D\x1b[C\x1b[A\x1b[B q');
+  const [code, signal] = await once(child, 'close');
+  assert.equal(signal, null);
+  assert.equal(code, 0);
+
+  const lines = output.trimEnd().split('\n');
+  const boardRow = (frame, row) => lines[frame * 24 + row + 2];
+  assert.equal(lines.length, 6 * 24);
+  assert.equal(boardRow(0, 0), '|      [][][][]      |');
+  assert.equal(boardRow(1, 0), '|    [][][][]        |');
+  assert.equal(boardRow(2, 0), boardRow(0, 0));
+  assert.equal(boardRow(3, 0), '|      []            |');
+  assert.equal(boardRow(3, 3), boardRow(3, 0));
+  assert.equal(boardRow(4, 0), '|                    |');
+  assert.equal(boardRow(4, 4), boardRow(3, 0));
+  assert.equal(boardRow(5, 19), boardRow(3, 0));
+});
+
 for (const columns of [12, 13, 14, 17, 18, 19, 20, 21, 22, 30, 40, 54, 55, 80]) {
   test(`controls and game over fit at ${columns}×24`, { timeout: 5000 }, async () => {
     const child = spawn(process.execPath, ['-e', `
