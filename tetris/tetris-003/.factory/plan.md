@@ -1,6 +1,7 @@
 # Terminal Tetris plan
 
 - [ ] Implement the game rules: tetromino spawning, movement and rotation, gravity, collision and locking, line clearing, scoring, and game over. Add tests for the core rules.
+  - [x] Add a regression test verifying that a blocked soft drop locks the piece without awarding points. All 11 core tests passed locally (commit `cb6de92`).
   - [ ] Resolve validator access: the previous validator could not read `/workspaces/my-factory-starter/tetris/spec.md` or run `npm test`; its code review found no defects.
     - [x] Read the original seed and include it below so the validator can review the requirements from inside the target.
     - [x] Rerun `npm test` in the target: all 10 tests passed (Node v24.22.3, npm 11.19.1).
