@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Homework 2: an evidence-based comparison of Tetris 001 and 002, including the usability validator's recorded findings and live terminal captures.">
+  <title>Tetris 001 → 002 · What validation changed</title>
+  <style>
+    :root { color-scheme: light; --paper:#f4f3ed; --ink:#202e2b; --muted:#54625d; --line:#cdd4c9; --green:#075c46; --pale:#e3ece1; --terminal:#12231f; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--paper); color:var(--ink); font:16px/1.65 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
+    a { color:var(--green); text-underline-offset:3px; }
+    a:hover { text-decoration-thickness:2px; }
+    :focus-visible { outline:3px solid #b56a12; outline-offset:4px; }
+    .wrap { max-width:1200px; margin:auto; padding:0 32px; }
+    .top { display:flex; justify-content:space-between; gap:16px; padding-top:25px; padding-bottom:22px; border-bottom:1px solid var(--line); font-size:12px; letter-spacing:.1em; text-transform:uppercase; }
+    .top a { font-weight:700; text-decoration:none; }
+    .eyebrow { color:var(--green); font-size:12px; font-weight:750; letter-spacing:.13em; text-transform:uppercase; }
+    header { padding:58px 0 35px; max-width:880px; }
+    h1 { font-size:clamp(38px,6vw,70px); line-height:1.05; letter-spacing:-.055em; font-weight:650; margin:17px 0 25px; }
+    .lead { max-width:760px; color:var(--muted); font-size:20px; line-height:1.6; }
+    .tag { display:inline-block; padding:4px 10px; margin-right:6px; border:1px solid var(--line); border-radius:4px; font-size:12px; color:var(--muted); }
+    .stats { display:grid; grid-template-columns:repeat(3,1fr); border-block:1px solid var(--line); margin:4px 0 46px; }
+    .stat { padding:23px 24px 25px 0; }
+    .stat + .stat { border-left:1px solid var(--line); padding-left:28px; }
+    .stat strong { display:block; font-size:35px; line-height:1.3; font-weight:600; letter-spacing:-.04em; color:var(--green); }
+    .stat span { font-size:13px; color:var(--muted); }
+    section { margin-bottom:48px; scroll-margin-top:20px; }
+    h2 { margin:0 0 12px; font-size:28px; line-height:1.25; letter-spacing:-.025em; font-weight:650; }
+    h3 { font-size:17px; line-height:1.4; margin:0 0 10px; }
+    p { margin:0 0 17px; }
+    .intro { max-width:830px; color:var(--muted); }
+    .toolbar { display:flex; align-items:center; justify-content:space-between; gap:20px; flex-wrap:wrap; margin:22px 0 16px; }
+    .toolbar-group { display:flex; gap:10px; align-items:center; font-size:13px; }
+    select,button { font:inherit; color:var(--ink); background:#fffef9; border:1px solid #8a9d91; border-radius:5px; padding:8px 10px; }
+    button { cursor:pointer; }
+    button:hover { background:var(--pale); }
+    .screens { display:grid; grid-template-columns:1fr 1fr; gap:20px; }
+    figure { min-width:0; margin:0; border:1px solid var(--line); border-radius:8px; overflow:hidden; background:#fdfdf8; }
+    figcaption { display:flex; gap:12px; align-items:center; justify-content:space-between; padding:16px 18px; }
+    figcaption strong { display:block; font-size:15px; }
+    figcaption small { color:var(--muted); font-size:12px; }
+    .badge { border:1px solid var(--line); border-radius:20px; padding:2px 9px; font-size:11px; white-space:nowrap; }
+    .badge.playable { color:var(--green); background:var(--pale); border-color:#a6bcaa; }
+    .terminal { background:var(--terminal); color:#e2f0dc; padding:18px 16px; overflow-x:auto; }
+    pre { margin:0; font:11px/1.5 ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace; tab-size:2; }
+    .terminal pre { height:36em; white-space:pre; }
+    .caption { padding:11px 18px; font-size:12px; color:var(--muted); border-top:1px solid var(--line); }
+    .note { font-size:13px; color:var(--muted); margin-top:13px; }
+    .callout { background:var(--pale); border-left:3px solid var(--green); padding:21px 24px; margin-top:22px; }
+    .callout p:last-child { margin-bottom:0; }
+    .evidence { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-top:22px; }
+    article { background:#fdfdf8; border:1px solid var(--line); padding:23px; border-radius:6px; }
+    .count { display:block; margin-bottom:13px; color:var(--green); font-size:11px; letter-spacing:.08em; text-transform:uppercase; font-weight:750; }
+    article p { font-size:14px; }
+    .source { font-size:12px; margin-bottom:0; color:var(--muted); }
+    .table-wrap { overflow-x:auto; border-block:1px solid var(--line); margin-top:22px; }
+    table { border-collapse:collapse; width:100%; text-align:left; font-size:14px; }
+    th,td { padding:15px 17px 15px 0; border-bottom:1px solid var(--line); vertical-align:top; }
+    thead th { color:var(--green); font-size:12px; letter-spacing:.05em; text-transform:uppercase; }
+    tbody th { width:20%; font-weight:650; }
+    tbody tr:last-child > * { border-bottom:0; }
+    td { width:40%; }
+    code { font: .9em ui-monospace,SFMono-Regular,Consolas,monospace; overflow-wrap:anywhere; }
+    .checks { display:grid; grid-template-columns:1fr 1fr; gap:22px; }
+    .checks > div { border-top:2px solid var(--green); padding-top:15px; }
+    .checks strong { color:var(--green); }
+    ul { padding-left:22px; }
+    li { margin:7px 0; }
+    .commands { background:#e9ece4; border-radius:5px; padding:15px 18px; overflow-x:auto; margin:14px 0; }
+    .sources { columns:2; column-gap:32px; font-size:14px; }
+    .sources li { break-inside:avoid; }
+    footer { border-top:1px solid var(--line); padding:22px 0 38px; font-size:12px; color:var(--muted); }
+    [hidden] { display:none !important; }
+    @media(max-width:760px) {
+      .wrap { padding-inline:20px; } header { padding-top:37px; }
+      .top { font-size:10px; } .lead { font-size:18px; }
+      .stat { padding-right:10px; } .stat + .stat { padding-left:13px; }
+      .stat strong { font-size:28px; } .stat span { font-size:11px; }
+      .screens,.evidence,.checks { grid-template-columns:1fr; }
+      .sources { columns:1; } .toolbar { align-items:flex-start; }
+      th,td { min-width:155px; } tbody th { min-width:135px; }
+    }
+    @media print {
+      body { background:white; font-size:11px; } .wrap { max-width:none; padding:0; }
+      header { padding:22px 0; } h1 { font-size:38px; }
+      section { margin-bottom:25px; } .toolbar { display:none; }
+      .terminal { background:white; color:black; padding:12px; }
+      .terminal pre { font-size:8px; } .screens,.evidence,.checks { grid-template-columns:1fr 1fr; }
+      figure,article { break-inside:avoid; } a { color:inherit; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <nav class="top" aria-label="Report navigation">
+      <a href="#top">Factory / Field notes 002</a>
+      <span>Tetris 001 → 002 · 23 Dec 2026</span>
+    </nav>
+    <main id="top">
+      <header>
+        <div class="eyebrow">Homework 2 · Checking the work</div>
+        <h1>What validation<br>changed.</h1>
+        <p class="lead">The usability validator pushed Tetris 002 toward a display that fits narrower terminals and explains its controls. The recorded findings connect those repairs to review. Other gameplay differences have no such evidence.</p>
+        <span class="tag">Lens: usability</span>
+        <span class="tag">Same specification: tetris/spec.md</span>
+        <span class="tag">Both targets preserved</span>
+      </header>
+
+      <div class="stats" aria-label="Comparison at a glance">
+        <div class="stat"><strong>70 → 12</strong><span>Minimum columns for play in the current code</span></div>
+        <div class="stat"><strong>7</strong><span>Validator finding subtasks recorded in 002</span></div>
+        <div class="stat"><strong>9 → 34</strong><span>Passing tests in the two game suites</span></div>
+      </div>
+
+      <section aria-labelledby="capture-title">
+        <div class="eyebrow">01 / See the difference</div>
+        <h2 id="capture-title">One terminal size. Two responses.</h2>
+        <p class="intro">These are actual text captures from <code>npm start --silent</code> in pseudo-terminals with the dimensions shown. At 40 × 24, version 001 requests a resize; version 002 displays the complete game. Both show 24-row game frames at 80 × 24.</p>
+        <div class="toolbar" id="capture-controls" hidden>
+          <div class="toolbar-group"><label for="size">Terminal size</label><select id="size">
+            <option value="80x24">80 × 24 · roomy</option>
+            <option value="40x24" selected>40 × 24 · narrow</option>
+            <option value="22x24">22 × 24 · board width</option>
+            <option value="12x24">12 × 24 · compact</option>
+            <option value="12x23">12 × 23 · too short</option>
+          </select></div>
+          <div class="toolbar-group"><label for="state">Capture</label><select id="state"><option value="startup">Startup</option><option value="gameover">Game over</option></select><button type="button" id="print">Print report</button></div>
+        </div>
+        <div class="screens" aria-live="polite" aria-atomic="true">
+          <figure>
+            <figcaption><div><strong>Tetris 001</strong><small>Homework 1 · Single agent</small></div><span class="badge" id="status-001">Resize required</span></figcaption>
+            <div class="terminal" tabindex="0" role="region" aria-label="Tetris 001 terminal capture"><pre id="screen-001">Resize to 70x24 (Q quits)</pre></div>
+            <div class="caption" id="caption-001">40 × 24 · 1 rendered row · Q exited cleanly</div>
+          </figure>
+          <figure>
+            <figcaption><div><strong>Tetris 002</strong><small>Homework 2 · Planner, doer, validator</small></div><span class="badge playable" id="status-002">Playable</span></figcaption>
+            <div class="terminal" tabindex="0" role="region" aria-label="Tetris 002 terminal capture"><pre id="screen-002">Terminal Tetris  |  Score: 0
++Up: rotate  Q: quit-+
+|        [][]        |
+|      [][]          |
+|                    |
+|                    |
+|                    |
+|                    |
+|                    |
+|                    |
+|                    |
+|                    |
+|                    |
+|                    |
+|                    |
+|                    |
+|                    |
+|                    |
+|                    |
+|                    |
+|                    |
+|                    |
++Space: drop---------+
+Left/Right/Down: move</pre></div>
+            <div class="caption" id="caption-002">40 × 24 · 24 rendered rows · Q exited cleanly</div>
+          </figure>
+        </div>
+        <p class="note">Captures use independently generated starting pieces. They show real output, with terminal escape sequences removed; they are not synchronized games or screenshots. “Game over” shows the startup pause message when the terminal was too small to play. Controls in this report select saved captures; they do not run a game.</p>
+        <noscript><p class="note">JavaScript is disabled. The saved 40 × 24 startup captures remain visible above.</p></noscript>
+      </section>
+
+      <section aria-labelledby="findings-title">
+        <div class="eyebrow">02 / What the record supports</div>
+        <h2 id="findings-title">Seven findings, four themes.</h2>
+        <p class="intro">The <a href="tetris-002/.factory/plan.md">002 plan</a> contains seven checked validator subtasks. They describe defects and repairs <em>within generation 002</em>; they do not show that generation 001 had those same defects. The current implementation and tests support the resulting behavior.</p>
+        <div class="evidence">
+          <article>
+            <span class="count">1 finding / Startup</span>
+            <h3>Launch a game, not a title.</h3>
+            <p>The first recorded finding says <code>npm start</code> printed a title and exited. The repaired entry point stays live, advances pieces, accepts input, and exits on Q or end-of-input.</p>
+            <p class="source">Evidence: <a href="tetris-002/.factory/plan.md">plan, first subtask</a> · <a href="tetris-002/src/index.js">entry point</a> · <a href="tetris-002/test/startup.test.js">startup regression tests</a></p>
+          </article>
+          <article>
+            <span class="count">3 findings / Wrapping</span>
+            <h3>Keep 24 rows without wrapping.</h3>
+            <p>Successive findings report controls wrapping at 40, 32, and 30 columns. The final renderer adapts the header, board, borders, and footer to available width. Our 40-, 22-, and 12-column captures remain playable.</p>
+            <p class="source">Evidence: <a href="tetris-002/.factory/plan.md">plan, subtasks 2–4</a> · <a href="tetris-002/src/render.js">adaptive layout</a> · <a href="tetris-002/test/terminal.test.js">PTY tests</a></p>
+          </article>
+          <article>
+            <span class="count">2 findings / Controls</span>
+            <h3>Explain rotate, drop, and quit.</h3>
+            <p>Reviews challenged abbreviated controls and an ambiguous rotation label. Compact frames now share their border and score rows with <code>Up: rotate</code>, <code>Space:drop</code>, and <code>Q:quit</code>. The tests check those labels.</p>
+            <p class="source">Evidence: <a href="tetris-002/.factory/plan.md">plan, subtasks 5–6</a> · <a href="tetris-002/src/render.js">control labels</a> · <a href="tetris-002/test/startup.test.js">width and label checks</a></p>
+          </article>
+          <article>
+            <span class="count">1 finding / Terminal cells</span>
+            <h3>Remove ambiguous character widths.</h3>
+            <p>The last recorded finding challenged Unicode borders that could occupy two terminal cells. Version 002 now emits printable ASCII and tests that restriction before measuring line lengths. Version 001 already used ASCII.</p>
+            <p class="source">Evidence: <a href="tetris-002/.factory/plan.md">plan, seventh subtask</a> · <a href="tetris-002/src/render.js">ASCII rendering</a> · <a href="tetris-002/test/startup.test.js">character checks</a></p>
+          </article>
+        </div>
+        <div class="callout">
+          <h3>The review loop also needed a boundary.</h3>
+          <p>Reviews repeatedly expanded acceptance to smaller terminals, exact wording, and locale behavior. A pass stopped after three rejected attempts. During recovery, factory commit <code>d24b536</code> scoped validation to the current task, regressions, the seed, and declared supported environments. Equivalent labels are now acceptable; a lens does not create extra requirements. The limit remains three attempts.</p>
+          <p class="source">Evidence: <a href="../factory/README.md">factory validation policy</a> · <a href="../factory/main.go">validator prompt</a>. The resumed run then accepted all four tasks and recorded a completed plan.</p>
+        </div>
+      </section>
+
+      <section aria-labelledby="differences-title">
+        <div class="eyebrow">03 / Compare the finished games</div>
+        <h2 id="differences-title">Version 002 is different, with tradeoffs.</h2>
+        <p class="intro">Only the display and control repairs above are linked to recorded findings. The remaining differences below are visible in the source, without evidence that the validator caused them.</p>
+        <div class="table-wrap"><table>
+          <caption class="note" style="text-align:left;padding-bottom:12px">Current implementation comparison</caption>
+          <thead><tr><th scope="col">Behavior</th><th scope="col">Tetris 001</th><th scope="col">Tetris 002</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Display</th><td>10 × 20 board using two characters per cell. Fixed controls require 70 columns. A full frame has 24 rows.</td><td>Same board size. Switches to one character per cell below 22 columns, with adaptive labels. Plays from 12 × 24. A full frame has 24 rows.</td></tr>
+            <tr><th scope="row">Piece selection</th><td>Seven-piece shuffled bags.</td><td>Seven-piece shuffled bags. This is shared behavior, not a validation improvement.</td></tr>
+            <tr><th scope="row">Gravity &amp; levels</th><td>Starts at 800 ms per step, speeds up every ten cleared lines, with an 80 ms floor. Displays lines and level.</td><td>Fixed 500 ms per step. Displays score; no level or total-lines counter.</td></tr>
+            <tr><th scope="row">Scoring</th><td>Line clears award 100 / 300 / 500 / 800 points multiplied by the current level. Soft and hard drops add distance points.</td><td>Line clears award 100 / 300 / 500 / 800 points, with no level multiplier or drop-distance points.</td></tr>
+            <tr><th scope="row">Rotation</th><td>Clockwise input; the engine also supports reverse rotation. Tries horizontal kicks and upward floor kicks.</td><td>Clockwise input with horizontal kicks. No upward floor kicks.</td></tr>
+            <tr><th scope="row">After game over</th><td>R restarts in the same session; Q exits.</td><td>Q exits. Start the program again for another game.</td></tr>
+            <tr><th scope="row">Input &amp; cleanup</th><td>Requires interactive stdin and stdout. Restores terminal mode on quit/signals.</td><td>Also handles piped input and end-of-input. Restores terminal mode on quit/signals. Startup and PTY tests exercise cleanup.</td></tr>
+            <tr><th scope="row">Code &amp; docs</th><td>Separate rules engine and terminal loop/renderer; includes a gameplay README.</td><td>Separate game, renderer, and entry point; no target README. No finding establishes that this organization came from validation.</td></tr>
+          </tbody>
+        </table></div>
+        <p class="note">Sources: <a href="tetris-001/src/engine.js">001 engine</a>, <a href="tetris-001/src/terminal.js">001 terminal</a>, <a href="tetris-001/README.md">001 README</a>, <a href="tetris-002/src/game.js">002 game</a>, <a href="tetris-002/src/render.js">002 renderer</a>, and <a href="tetris-002/src/index.js">002 entry point</a>.</p>
+      </section>
+
+      <section aria-labelledby="checks-title">
+        <div class="eyebrow">04 / Verification &amp; limits</div>
+        <h2 id="checks-title">What was checked for this report.</h2>
+        <div class="checks">
+          <div><h3>Automated suites</h3><p><strong>001: 9 passed. 002: 34 passed.</strong> Both suites were rerun for this comparison, with zero failures or skipped tests. The 002 suite includes seven pseudo-terminal tests across widths 12, 22, 30, 32, 40, 55, and 80, including Q and Ctrl+C cleanup.</p><p class="source">A larger test count is not a coverage percentage or proof that one game is better.</p></div>
+          <div><h3>Fresh terminal sessions</h3><p>Both games were launched at 80 × 24, 40 × 24, 22 × 24, 12 × 24, and 12 × 23. Every session exited with code 0 on Q and restored the original terminal attributes. Every playable session reached game over within 24 rows and the selected width.</p><p class="source">At 12 × 23 both pause. Version 002 says <code>Need 12x24</code>; that compact message omits a quit label, although Q works.</p></div>
+        </div>
+        <div class="callout"><h3>How much can we attribute to validation?</h3><p>The recorded findings and resulting display code support a specific conclusion: usability review drove startup, fitting, and label repairs in 002. These were independent builds from the same specification, not a controlled experiment. The validator prompt also changed during recovery. We cannot attribute every code difference, test, or gameplay choice to the lens, or infer that usability improved in every respect.</p></div>
+      </section>
+
+      <section aria-labelledby="submission-title">
+        <div class="eyebrow">05 / Review &amp; submission</div>
+        <h2 id="submission-title">A concise takeaway for Homework 2.</h2>
+        <blockquote class="callout" style="margin-left:0;margin-right:0"><p>My validator used a usability lens. Its recorded findings led to repairs in Tetris 002’s startup, terminal-width handling, and control labels. The finished game plays in a 12 × 24 terminal, while Tetris 001 requires 70 columns. Validation also needed boundaries: I scoped review to the current task and the specified behavior after repeated rejections. Other differences, such as scoring, speed, and restart support, are build differences that the findings do not explain.</p></blockquote>
+        <p>For the course submission, add screenshots of both games from your own review. An 80 × 24 terminal shows both games running; a narrower window demonstrates the layout difference.</p>
+        <div class="commands"><pre>npm --prefix tetris/tetris-001 start
+npm --prefix tetris/tetris-002 start</pre></div>
+        <p class="note">Run each command in a separate terminal. Both games use arrows, Space, and Q. The optional alternate-lens generation is not included in this comparison.</p>
+      </section>
+
+      <section aria-labelledby="sources-title">
+        <h2 id="sources-title">Evidence to inspect.</h2>
+        <ul class="sources">
+          <li><a href="spec.md">Shared seed specification</a></li>
+          <li><a href="../factory/spec/README.md">Homework 2 comparison instructions</a></li>
+          <li><a href="tetris-001/.factory/plan.md">001 completed plan</a> · no validator subtasks</li>
+          <li><a href="tetris-002/.factory/plan.md">002 completed plan</a> · seven validator subtasks</li>
+          <li><a href="tetris-001/test/engine.test.js">001 engine tests</a> · <a href="tetris-001/test/terminal.test.js">display tests</a></li>
+          <li><a href="tetris-002/test/startup.test.js">002 startup tests</a> · <a href="tetris-002/test/terminal_pty.py">PTY checks</a></li>
+        </ul>
+      </section>
+    </main>
+    <footer>Local comparison · 001 target history: <code>642e069</code> · 002 completed plan: <code>108e0a5</code> · Captured and checked 23 December 2026. This file contains its own styles and terminal captures; it needs no network access.</footer>
+  </div>
+  <script id="terminal-data" type="application/json">{"80x24":{"tetris-001":{"startup":"+--------------------+\n|        []          |\n|      [][][]        |\n|                    |\n|                    |\n|                    |\n|                    |\n|                    |\n|                    |\n|                    |\n|                    |\n|                    |\n|                    |\n|                    |\n|                    |\n|                    |\n|                    |\n|                    |\n|                    |\n|                    |\n|                    |\n+--------------------+\nScore: 0  Lines: 0  Level: 1\nLeft/Right: move  Up: turn  Down: soft drop  Space: hard drop  Q: quit","playable":true,"startupRows":24,"maxColumns":70,"gameover":"+--------------------+\n|                    |\n|      [][][][]      |\n|        [][]        |\n|      [][]          |\n|      [][]          |\n|        [][]        |\n|        [][]        |\n|        [][]        |\n|        [][]        |\n|      [][][]        |\n|      [][][]        |\n|      []            |\n|      [][][]        |\n|      [][]          |\n|        [][]        |\n|      [][][][]      |\n|        [][]        |\n|        [][]        |\n|        []          |\n|      [][][]        |\n+--------------------+\nScore: 202  Lines: 0  Level: 1\nGAME OVER   R: restart   Q: quit","exitCode":0,"terminalRestored":true},"tetris-002":{"startup":"Terminal Tetris  |  Score: 0\n+--------------------+\n|        [][]        |\n|      [][]          |\n|                    |\n|                    |\n|                    |\n|                    |\n|                    |\n|                    |\n|                    |\n|                    |\n|                    |\n|                    |\n|                    |\n|                    |\n|                    |\n|                    |\n|                    |\n|                    |\n|                    |\n|                    |\n+--------------------+\nLeft/Right/Down: move  Up: rotate  Space: drop  Q: quit","playable":true,"startupRows":24,"maxColumns":55,"gameover":"Terminal Tetris  |  Score: 0\n+--------------------+\n|                    |\n|      [][][][]      |\n|        [][]        |\n|      [][][]        |\n|      [][][]        |\n|        []          |\n|      [][][]        |\n|        []          |\n|      [][][]        |\n|      [][][][]      |\n|      []            |\n|      [][][]        |\n|        [][]        |\n|        [][]        |\n|          []        |\n|      [][][]        |\n|      [][]          |\n|        [][]        |\n|        [][]        |\n|      [][]          |\n+--------------------+\nGame over! Q: quit","exitCode":0,"terminalRestored":true}},"40x24":{"tetris-001":{"startup":"Resize to 70x24 (Q quits)","playable":false,"startupRows":1,"maxColumns":25,"exitCode":0,"terminalRestored":true},"tetris-002":{"startup":"Terminal Tetris  |  Score: 0\n+Up: rotate  Q: quit-+\n|        [][]        |\n|      [][]          |\n|                    |\n|                    |\n|                    |\n|                    |\n|                    |\n|                    |\n|                    |\n|                    |\n|                    |\n|                    |\n|                    |\n|                    |\n|                    |\n|                    |\n|                    |\n|                    |\n|                    |\n|                    |\n+Space: drop---------+\nLeft/Right/Down: move","playable":true,"startupRows":24,"maxColumns":28,"gameover":"Terminal Tetris  |  Score: 0\n+--------------------+\n|                    |\n|      [][][][]      |\n|        []          |\n|      [][][]        |\n|        [][]        |\n|        [][]        |\n|      [][]          |\n|        [][]        |\n|      [][]          |\n|      [][][]        |\n|      [][][]        |\n|          []        |\n|      [][][]        |\n|        [][]        |\n|        [][]        |\n|        []          |\n|      [][][]        |\n|      [][][][]      |\n|        [][]        |\n|      [][]          |\n+--------------------+\nGame over! Q: quit","exitCode":0,"terminalRestored":true}},"22x24":{"tetris-001":{"startup":"Resize to 70x24 (Q qui","playable":false,"startupRows":1,"maxColumns":22,"exitCode":0,"terminalRestored":true},"tetris-002":{"startup":"Score: 0\n+Up: rotate  Q: quit-+\n|      [][]          |\n|        [][]        |\n|                    |\n|                    |\n|                    |\n|                    |\n|                    |\n|                    |\n|                    |\n|                    |\n|                    |\n|                    |\n|                    |\n|                    |\n|                    |\n|                    |\n|                    |\n|                    |\n|                    |\n|                    |\n+Space: drop---------+\nLeft/Right/Down: move","playable":true,"startupRows":24,"maxColumns":22,"gameover":"Score: 0\n+--------------------+\n|                    |\n|      [][]          |\n|        [][]        |\n|          []        |\n|      [][][]        |\n|        []          |\n|      [][][]        |\n|      [][][][]      |\n|        []          |\n|      [][][]        |\n|          []        |\n|      [][][]        |\n|      []            |\n|      [][][]        |\n|        [][]        |\n|        [][]        |\n|        [][]        |\n|      [][]          |\n|      [][]          |\n|        [][]        |\n+--------------------+\nGame over! Q: quit","exitCode":0,"terminalRestored":true}},"12x24":{"tetris-001":{"startup":"Resize to 70","playable":false,"startupRows":1,"maxColumns":12,"exitCode":0,"terminalRestored":true},"tetris-002":{"startup":"S:0 Q:quit\n+Up: rotate+\n|   ####   |\n|          |\n|          |\n|          |\n|          |\n|          |\n|          |\n|          |\n|          |\n|          |\n|          |\n|          |\n|          |\n|          |\n|          |\n|          |\n|          |\n|          |\n|          |\n|          |\n+Space:drop+\nArrows: move","playable":true,"startupRows":24,"maxColumns":12,"gameover":"Score: 0\n+----------+\n|   ##     |\n|    ##    |\n|     #    |\n|   ###    |\n|    #     |\n|   ###    |\n|   ####   |\n|    ##    |\n|   ###    |\n|   ###    |\n|   ##     |\n|    ##    |\n|    ##    |\n|    ##    |\n|    #     |\n|   ###    |\n|    ##    |\n|   ###    |\n|   ###    |\n|   ####   |\n+Q: quit---+\nGame over!","exitCode":0,"terminalRestored":true}},"12x23":{"tetris-001":{"startup":"Resize to 70","playable":false,"startupRows":1,"maxColumns":12,"exitCode":0,"terminalRestored":true},"tetris-002":{"startup":"Need 12x24","playable":false,"startupRows":1,"maxColumns":10,"exitCode":0,"terminalRestored":true}}}</script>
+  <script>
+    'use strict';
+    const captures = JSON.parse(document.getElementById('terminal-data').textContent);
+    const size = document.getElementById('size');
+    const state = document.getElementById('state');
+    function updateCaptures() {
+      for (const version of ['001', '002']) {
+        const capture = captures[size.value][`tetris-${version}`];
+        const frame = state.value === 'gameover' && capture.gameover ? capture.gameover : capture.startup;
+        document.getElementById(`screen-${version}`).textContent = frame;
+        const status = document.getElementById(`status-${version}`);
+        status.textContent = capture.playable ? (state.value === 'gameover' ? 'Game over' : 'Playable') : 'Resize required';
+        status.classList.toggle('playable', capture.playable);
+        const rows = frame.split('\n').length;
+        document.getElementById(`caption-${version}`).textContent = `${size.value.replace('x', ' × ')} · ${rows} rendered ${rows === 1 ? 'row' : 'rows'} · Q exited cleanly`;
+      }
+    }
+    size.addEventListener('change', updateCaptures);
+    state.addEventListener('change', updateCaptures);
+    document.getElementById('print').addEventListener('click', () => window.print());
+    document.getElementById('capture-controls').hidden = false;
+    updateCaptures();
+  </script>
+</body>
+</html>
