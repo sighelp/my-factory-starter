@@ -117,6 +117,14 @@ function rotate(state, direction) {
   return state;
 }
 
+// Share the collision rules between hard drop and its on-screen preview.
+export function landingPiece(state) {
+  if (!state.active) return null;
+  const landing = { ...state.active };
+  while (fits(state.board, { ...landing, y: landing.y + 1 })) landing.y++;
+  return landing;
+}
+
 // Apply one input or gravity tick without mutating the previous state.
 export function step(state, action, random = Math.random) {
   if (state.gameOver) return state;
@@ -136,8 +144,7 @@ export function step(state, action, random = Math.random) {
       return { ...state, active: next, score: state.score + (action === 'softDrop' ? 1 : 0) };
     }
     case 'hardDrop': {
-      const landing = { ...active };
-      while (fits(board, { ...landing, y: landing.y + 1 })) landing.y++;
+      const landing = landingPiece(state);
       return lock({ ...state, score: state.score + 2 * (landing.y - active.y) }, landing, random);
     }
     default: return state;
