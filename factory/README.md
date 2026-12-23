@@ -19,6 +19,11 @@ display should make the current task usable and satisfy the seed. Override it
 with `--lens <text>`, for example `--lens testability` or
 `--lens internationalisation`.
 
+Validation is scoped to the current planned task and regressions in existing
+behavior. Later unfinished tasks and optional improvements are not blockers.
+The validator uses the seed and declared supported environments; a review lens
+does not introduce new mandatory wording, terminal sizes, platforms, or locales.
+
 ## Run
 
 Run from the repository root:

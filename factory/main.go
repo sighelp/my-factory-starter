@@ -135,6 +135,15 @@ Validator findings from the previous attempts: `+string(feedback)+"\n")
 			}
 			verdict, err := validator.call(targetPath, files+fmt.Sprintf(`Lens: %s
 Review only the current task's new or changed work through this lens.
+Read the plan to identify the current task and the tasks intentionally left for
+later. Judge this task's requirements and regressions in existing behavior;
+do not require unfinished later tasks to be implemented in this pass.
+Use the seed and the project's declared supported environments as the acceptance
+criteria. The lens guides your review; it does not add new requirements. Do not
+require exact wording, extra platforms, terminal sizes, or locale configurations
+unless the seed or project explicitly requires them. Clearly equivalent labels
+are acceptable. Report only concrete defects that block this task's acceptance;
+leave optional improvements out of rejection findings.
 The doer describes its work as: %s
 Current work (paths relative to the target):
 %s
