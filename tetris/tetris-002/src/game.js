@@ -12,15 +12,28 @@ const SHAPES = [
   [[0, 0, 1], [1, 1, 1]],
 ];
 
+const LINE_SCORES = [0, 100, 300, 500, 800];
+const emptyRow = () => Array(WIDTH).fill(0);
+
 class Game {
-  constructor() {
-    this.board = Array.from({ length: HEIGHT }, () => Array(WIDTH).fill(0));
+  constructor(random = Math.random) {
+    this.board = Array.from({ length: HEIGHT }, emptyRow);
     this.score = 0;
+    this.random = random;
+    this.bag = [];
     this.spawn();
   }
 
   spawn() {
-    const shape = SHAPES[Math.floor(Math.random() * SHAPES.length)];
+    // Shuffle one of each tetromino before dealing the next seven pieces.
+    if (this.bag.length === 0) {
+      this.bag = [...SHAPES].reverse();
+      for (let i = this.bag.length - 1; i > 0; i--) {
+        const j = Math.floor(this.random() * (i + 1));
+        [this.bag[i], this.bag[j]] = [this.bag[j], this.bag[i]];
+      }
+    }
+    const shape = this.bag.pop();
     this.piece = { shape, x: Math.floor((WIDTH - shape[0].length) / 2), y: 0 };
     this.over = !this.fits(this.piece);
   }
@@ -43,29 +56,40 @@ class Game {
   }
 
   rotate() {
-    if (this.over) return;
-    const { shape } = this.piece;
+    if (this.over) return false;
+    const { shape, x } = this.piece;
     const rotated = shape[0].map((_, col) => shape.map(row => row[col]).reverse());
-    const next = { ...this.piece, shape: rotated };
-    if (this.fits(next)) this.piece = next;
+    // Try short horizontal kicks when the rotated piece hits a wall or stack.
+    for (const offset of [0, -1, 1, -2, 2]) {
+      const next = { ...this.piece, x: x + offset, shape: rotated };
+      if (this.fits(next)) {
+        this.piece = next;
+        return true;
+      }
+    }
+    return false;
   }
 
   step() {
-    if (this.over || this.move(0, 1)) return;
+    if (!this.over && !this.move(0, 1)) this.#lock();
+  }
+
+  #lock() {
     const { shape, x, y } = this.piece;
     shape.forEach((row, dy) => row.forEach((cell, dx) => {
       if (cell) this.board[y + dy][x + dx] = cell;
     }));
     this.board = this.board.filter(row => !row.every(Boolean));
     const cleared = HEIGHT - this.board.length;
-    for (let i = 0; i < cleared; i++) this.board.unshift(Array(WIDTH).fill(0));
-    this.score += [0, 100, 300, 500, 800][cleared];
+    for (let i = 0; i < cleared; i++) this.board.unshift(emptyRow());
+    this.score += LINE_SCORES[cleared];
     this.spawn();
   }
 
   drop() {
+    if (this.over) return;
     while (this.move(0, 1)) continue;
-    this.step();
+    this.#lock();
   }
 
   view() {
