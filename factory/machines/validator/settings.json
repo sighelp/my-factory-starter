@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "Read(//**/tetris/spec.md)",
+      "Bash(npm test*)",
+      "Bash(node --test*)",
+      "Bash(python3 *)"
+    ]
+  }
+}
