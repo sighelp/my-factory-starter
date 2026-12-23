@@ -10,4 +10,4 @@
   - [x] Fix the validator finding: at 12–14 columns ambiguous-width Unicode in the border can wrap and exceed 24 rows; the test currently only counts JavaScript characters. Frames now use printable ASCII only, and tests enforce that before counting cells. Verified startup through game over and terminal restoration in a 24-row pseudo-terminal at every width from 12 to 55.
 - [x] Implement piece spawning, movement, rotation, gravity, collision, line clearing, scoring, and game over.
 - [x] Add terminal controls and rendering; keep the board, borders, score, controls, and game-over message within 24 rows at all times.
-- [ ] Test gameplay, verify `npm start` and the 24-row limit during play and at game over, and confirm the terminal is restored on exit.
+- [x] Test gameplay, verify `npm start` and the 24-row limit during play and at game over, and confirm the terminal is restored on exit.
