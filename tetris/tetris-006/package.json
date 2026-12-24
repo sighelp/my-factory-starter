@@ -2,6 +2,7 @@
   "name": "terminal-tetris",
   "private": true,
   "scripts": {
+    "start": "node terminal.js",
     "test": "node --test"
   }
 }
