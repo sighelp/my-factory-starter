@@ -1,12 +1,15 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
+	"time"
 )
 
 type machine struct {
@@ -95,7 +98,7 @@ func (m machine) canSignIn() bool {
 	return false
 }
 
-func (m machine) call(target, prompt string) (result, error) {
+func (m machine) call(ctx context.Context, target, prompt string) (result, error) {
 	var args []string
 	env := os.Environ()
 	// A parent agent may itself be running with a custom configuration directory.
@@ -129,7 +132,17 @@ func (m machine) call(target, prompt string) (result, error) {
 	if m.Provider != "" && m.Model != "" && filepath.Base(m.Harness) == "pi" {
 		args = append(args, "--provider", m.Provider)
 	}
-	cmd := exec.Command(m.Harness, append(args, "Machine: "+m.name+"\n"+prompt)...)
+	cmd := exec.CommandContext(ctx, m.Harness, append(args, "Machine: "+m.name+"\n"+prompt)...)
+	// Cancel the whole branch, including tools spawned by its harness.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error {
+		err := syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		if err == syscall.ESRCH {
+			return os.ErrProcessDone
+		}
+		return err
+	}
+	cmd.WaitDelay = time.Second
 	cmd.Dir, cmd.Stderr, cmd.Env = target, os.Stderr, env
 	output, err := cmd.Output()
 	if err != nil {

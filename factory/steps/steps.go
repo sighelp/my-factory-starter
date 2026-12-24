@@ -43,6 +43,7 @@ type world struct {
 	taskPrefix, instructionMachine  string
 	omitTarget, onlyRemembered      bool
 	runs                            map[string]runFixture
+	reviewGate                      string
 }
 
 func Register(sc *godog.ScenarioContext, source, agentBinary string) {
@@ -75,6 +76,7 @@ func Register(sc *godog.ScenarioContext, source, agentBinary string) {
 	w.registerConfiguration(sc)
 	w.registerAssemblyLine(sc)
 	w.registerRuns(sc)
+	w.registerFanOut(sc)
 }
 
 func (w *world) env() []string {
@@ -82,6 +84,7 @@ func (w *world) env() []string {
 		"PATH="+filepath.Join(w.root, "helpers")+string(os.PathListSeparator)+os.Getenv("PATH"),
 		"FACTORY_TEST_STATE="+filepath.Join(w.root, "agent-state"),
 		"FACTORY_TEST_PROVIDER_KEY="+w.apiKey,
+		"FACTORY_TEST_REVIEWER_GATE="+w.reviewGate,
 		"GIT_CEILING_DIRECTORIES="+w.root,
 		"GIT_AUTHOR_NAME=Factory Test", "GIT_AUTHOR_EMAIL=factory@example.test",
 		"GIT_COMMITTER_NAME=Factory Test", "GIT_COMMITTER_EMAIL=factory@example.test",
@@ -114,7 +117,7 @@ func (w *world) copyFactory() error {
 			return err
 		}
 	}
-	for _, name := range []string{"main.go", "machine.go", "assembly_line.go", "run.go", "go.mod", "go.sum", "factory", ".gitignore"} {
+	for _, name := range []string{"main.go", "machine.go", "assembly_line.go", "fan_out.go", "run.go", "go.mod", "go.sum", "factory", ".gitignore"} {
 		data, err := os.ReadFile(filepath.Join(w.source, name))
 		if err != nil {
 			return err

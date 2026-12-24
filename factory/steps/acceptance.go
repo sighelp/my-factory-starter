@@ -51,10 +51,7 @@ func (w *world) registerMore(sc *godog.ScenarioContext) {
 		if !w.ran {
 			return fmt.Errorf("factory has not completed an invocation")
 		}
-		if w.runErr != nil && !strings.Contains(w.output, "task hit its limit") && !strings.Contains(w.output, "could not read the validator's result") {
-			return w.succeeded()
-		}
-		return nil
+		return w.stoppedBranches()
 	})
 	sc.Step(`^the plan shows the first task as done$`, func() error { return w.taskState(0, true) })
 	sc.Step(`^the plan shows the other two as not done$`, func() error {

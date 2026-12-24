@@ -165,12 +165,50 @@ func (line *assemblyLine) validate() error {
 				return fmt.Errorf("only planner may route to finish, and nothing may route to start")
 			}
 		}
+		if _, _, fan := line.fanOut(from); fan {
+			if err := line.checkFanOut(from); err != nil {
+				return err
+			}
+			continue
+		}
 		if len(edges) == 0 || (len(edges) == 1 && edges[0].label == "") {
 			continue
 		}
 		if len(edges) != 2 || edges[0].field() == "" || edges[0].field() != edges[1].field() || edges[0].negative() == edges[1].negative() {
 			return fmt.Errorf("%s needs an unconditional edge or a field and its not-field edge", from)
 		}
+	}
+	return nil
+}
+
+func (line *assemblyLine) fanOut(name string) ([]string, string, bool) {
+	edges := line.edges[name]
+	if len(edges) < 2 {
+		return nil, "", false
+	}
+	var branches []string
+	for _, e := range edges {
+		if e.label != "" {
+			return nil, "", false
+		}
+		branches = append(branches, e.to)
+	}
+	join := ""
+	if len(line.edges[branches[0]]) == 1 {
+		join = line.edges[branches[0]][0].to
+	}
+	return branches, join, true
+}
+
+func (line *assemblyLine) checkFanOut(name string) error {
+	branches, join, _ := line.fanOut(name)
+	seen := map[string]bool{}
+	for _, branch := range branches {
+		edges := line.edges[branch]
+		if seen[branch] || branch == join || branch == name || join == name || len(edges) != 1 || edges[0].label != "" || edges[0].to != join {
+			return fmt.Errorf("branches from %s do not meet at one machine", name)
+		}
+		seen[branch] = true
 	}
 	return nil
 }

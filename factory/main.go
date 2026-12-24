@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -92,8 +93,15 @@ func run() (runErr error) {
 	if err != nil {
 		return err
 	}
+	var reports map[string]result
 	for node != "finish" {
 		prompt := files
+		joined := reports != nil
+		if joined {
+			data, _ := json.Marshal(reports)
+			prompt = "Branch results: " + string(data) + "\n"
+			reports = nil
+		}
 		switch node {
 		case "planner":
 			if pending {
@@ -104,8 +112,10 @@ func run() (runErr error) {
 				if err := commit(targetPath, message, ".", ":(exclude).assembly-lines"); err != nil {
 					return err
 				}
-				prompt += "Phase: record committed task\nCommitted work: " + work + "\n"
-			} else {
+				if !joined {
+					prompt += "Phase: record committed task\nCommitted work: " + work + "\n"
+				}
+			} else if !joined {
 				prompt += "Phase: prepare\n"
 			}
 		case "doer":
@@ -114,8 +124,13 @@ func run() (runErr error) {
 			}
 			attempts++
 			feedback, _ := json.Marshal(findings)
-			prompt += "Phase: implement task\nValidator findings from the previous attempts: " + string(feedback) + "\n"
-		case "validator":
+			if !joined {
+				prompt += "Phase: implement task\nValidator findings from the previous attempts: " + string(feedback) + "\n"
+			}
+		default:
+			if joined {
+				break
+			}
 			changes, err := git(targetPath, "status", "--short", "--untracked-files=all", "--", ".", ":(exclude).assembly-lines")
 			if err != nil {
 				return err
@@ -130,10 +145,10 @@ func run() (runErr error) {
 		if node == "doer" {
 			prompt += "Describe the work in the string field \"task\".\n"
 		}
-		if node == "validator" {
+		if line.decides(node) {
 			prompt += "Include a string array \"findings\" explaining any rejection; otherwise use [].\n"
 		}
-		answer, err := machines[node].call(targetPath, prompt)
+		answer, err := machines[node].call(context.Background(), targetPath, prompt)
 		if err != nil {
 			return err
 		}
@@ -150,18 +165,31 @@ func run() (runErr error) {
 		case "doer":
 			work, _ = answer["task"].(string)
 			pending = true
-		case "validator":
+		}
+		if line.decides(node) {
 			data, ok := answer["findings"].([]any)
 			if !ok {
-				return fmt.Errorf("could not read the validator's result: findings must be a string array")
+				return fmt.Errorf("could not read the %s's result: findings must be a string array", node)
 			}
 			for _, value := range data {
 				finding, ok := value.(string)
 				if !ok {
-					return fmt.Errorf("could not read the validator's result: findings must be strings")
+					return fmt.Errorf("could not read the %s's result: findings must be strings", node)
 				}
 				findings = append(findings, finding)
 			}
+		}
+		if branches, join, fan := line.fanOut(node); fan {
+			changes, err := git(targetPath, "status", "--short", "--untracked-files=all", "--", ".", ":(exclude).assembly-lines")
+			if err != nil {
+				return err
+			}
+			branchPrompt := files + fmt.Sprintf("The doer describes its work as: %s\nCurrent work (paths relative to the target):\n%s\nResult: one line of JSON.\n", work, changes)
+			reports, err = runBranches(targetPath, branches, machines, branchPrompt)
+			if err != nil {
+				return err
+			}
+			next = join
 		}
 		node = next
 	}

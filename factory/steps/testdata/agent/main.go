@@ -2,8 +2,10 @@
 package main
 
 import (
+	"bufio"
 	"encoding/json"
 	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -17,6 +19,11 @@ type options struct {
 	RejectAlways      bool   `json:"reject_always"`
 	ValidatorNoResult bool   `json:"validator_no_result"`
 	ValidatorChatter  string `json:"validator_chatter"`
+	ReviewerReports   bool   `json:"reviewer_reports"`
+	ReviewerSecond    bool   `json:"reviewer_second"`
+	ReviewerNoResult  bool   `json:"reviewer_no_result"`
+	SynthRejectAlways bool   `json:"synth_reject_always"`
+	SynthRejectFirst  bool   `json:"synth_reject_first"`
 }
 
 func must(err error) {
@@ -72,12 +79,7 @@ func main() {
 	}
 	must(os.MkdirAll(filepath.Join(state, "prompts"), 0755))
 	prompt := os.Args[len(os.Args)-1]
-	role := "legacy-agent"
-	for _, name := range []string{"planner", "doer", "validator"} {
-		if strings.HasPrefix(prompt, "Machine: "+name+"\n") {
-			role = name
-		}
-	}
+	role := strings.TrimPrefix(strings.SplitN(prompt, "\n", 2)[0], "Machine: ")
 	cwd, err := os.Getwd()
 	must(err)
 	configDir, instructions := os.Getenv("FACTORY_MACHINE_DIR"), ""
@@ -128,21 +130,48 @@ func main() {
 		}
 		panic("missing " + label)
 	}
-	plan := pathInPrompt("Plan")
-	runFolder := pathInPrompt("Run folder")
+	plan, runFolder := "", ""
+	if role == "synthesiser" {
+		// Only this double discovers its fixture plan for logging. Production
+		// must supply no seed, plan, target-work or run-folder context to a join.
+		plans, err := filepath.Glob(filepath.Join(configDir, "..", "..", "runs", "*", "plan.md"))
+		must(err)
+		if len(plans) != 1 {
+			panic("synth fixture needs exactly one plan")
+		}
+		plan = plans[0]
+		runFolder = filepath.Dir(plan)
+	} else {
+		plan = pathInPrompt("Plan")
+		runFolder = pathInPrompt("Run folder")
+	}
 	if filepath.Dir(plan) != runFolder {
 		panic("plan is outside the run folder")
 	}
-	notes, _ := os.ReadFile(filepath.Join(runFolder, "events.log"))
-	write(filepath.Join(runFolder, "events.log"), string(notes)+role+"\n")
+	notes, err := os.OpenFile(filepath.Join(runFolder, "events.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0644)
+	must(err)
+	_, err = notes.WriteString(role + "\n")
+	must(err)
+	must(notes.Close())
 	head, _ := exec.Command("git", "rev-parse", "--verify", "HEAD").Output()
 	log, err := os.OpenFile(filepath.Join(state, "calls.jsonl"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0644)
 	must(err)
 	must(json.NewEncoder(log).Encode(map[string]any{"agent": filepath.Base(os.Args[0]), "machine": role, "cwd": cwd, "args": os.Args[1:], "prompt": prompt, "head": strings.TrimSpace(string(head)), "config_dir": configDir, "instructions": instructions, "login": login, "plan": plan}))
 	must(log.Close())
-	entries, err := os.ReadDir(filepath.Join(state, "prompts"))
+	promptFile, err := os.CreateTemp(filepath.Join(state, "prompts"), role+"-*.txt")
 	must(err)
-	write(filepath.Join(state, "prompts", fmt.Sprintf("%03d.txt", len(entries)+1)), prompt)
+	_, err = promptFile.WriteString(prompt)
+	must(err)
+	must(promptFile.Close())
+	if strings.HasPrefix(role, "reviewer_") && os.Getenv("FACTORY_TEST_REVIEWER_GATE") != "" {
+		conn, err := net.Dial("tcp", os.Getenv("FACTORY_TEST_REVIEWER_GATE"))
+		must(err)
+		_, err = fmt.Fprintf(conn, "%s %d\n", role, os.Getpid())
+		must(err)
+		_, err = bufio.NewReader(conn).ReadString('\n')
+		must(err)
+		must(conn.Close())
+	}
 	result := map[string]any{}
 	const finding = "Add a focused test for the current task."
 	switch role {
@@ -201,7 +230,7 @@ func main() {
 			write(plan, text)
 		}
 		result["task"] = task
-	case "validator":
+	case "validator", "synthesiser":
 		if opts.ValidatorNoResult {
 			fmt.Println("I inspected the work but this is prose without JSON.")
 			return
@@ -216,7 +245,11 @@ func main() {
 		data, err := json.Marshal(counts)
 		must(err)
 		write(countPath, string(data))
-		satisfied := !opts.RejectAlways && !(opts.RejectFirst && counts[key] == 1)
+		rejectAlways, rejectFirst := opts.RejectAlways, opts.RejectFirst
+		if role == "synthesiser" {
+			rejectAlways, rejectFirst = opts.SynthRejectAlways, opts.SynthRejectFirst
+		}
+		satisfied := !rejectAlways && !(rejectFirst && counts[key] == 1)
 		findings := []string{}
 		if !satisfied {
 			findings = append(findings, finding)
@@ -225,6 +258,19 @@ func main() {
 		if opts.ValidatorChatter != "" {
 			fmt.Println(opts.ValidatorChatter)
 		}
+	case "reviewer_1", "reviewer_2", "reviewer_3":
+		if role == "reviewer_2" && opts.ReviewerNoResult {
+			fmt.Println("No JSON result.")
+			return
+		}
+		findings := []string{}
+		if opts.ReviewerReports {
+			findings = append(findings, "report "+strings.TrimPrefix(role, "reviewer_"))
+		}
+		if role == "reviewer_2" && opts.ReviewerSecond {
+			findings = append(findings, "report 1")
+		}
+		result["satisfied"], result["findings"] = len(findings) == 0, findings
 	default:
 		// Make old single-agent calls observable while upgrading the factory.
 		result["complete"] = false

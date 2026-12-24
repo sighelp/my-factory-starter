@@ -6,7 +6,55 @@ When the line returns to the planner, the factory commits the work before
 asking the planner to mark it done. Rejected findings return to the doer as
 subtasks, up to the attempt limit.
 
-## Homework 005: runs and targets
+## Homework 006: parallel review
+
+A machine with several unlabelled outgoing edges starts all its branches at
+once. Each branch must have exactly one unlabelled edge to the same join
+machine. The join runs once after all branches finish and receives only their
+named JSON results and the result-field request. It receives no seed, plan,
+run-folder path, work description, or file list.
+
+A branch error or unreadable result cancels the other branch process groups,
+waits for them to stop, skips the join, and leaves product work uncommitted.
+Run notes and records are still saved separately, as in homework 005. Only
+the join's routing result decides whether to retry; reviewer disagreement
+alone does not route the line. Only the join's combined findings go to the
+doer. The retry limit still counts doer attempts.
+
+A fresh example lives in `tetris/tetris-006/.assembly-lines/brains/`:
+
+```dot
+doer -> reviewer_1
+doer -> reviewer_2
+doer -> reviewer_3
+reviewer_1 -> synthesiser
+reviewer_2 -> synthesiser
+reviewer_3 -> synthesiser
+synthesiser -> doer    [label="not satisfied"]
+synthesiser -> planner [label="satisfied"]
+```
+
+| Machine | Harness | Model |
+| --- | --- | --- |
+| Planner and doer | Pi | `openai-codex/gpt-6.2-sol` |
+| Reviewer 1 | Claude Code | `claude-opus-5-6` |
+| Reviewer 2 | Pi | `openai-codex/gpt-6.1-sol` |
+| Reviewer 3 | Pi | `openai-codex/gpt-6.2-sol` |
+| Synthesiser | Pi | `openai-codex/gpt-6.1-sol` |
+
+The three reviewers share the visual-appeal instructions. Reviewer 1 uses a
+copied, ignored Claude OAuth login; a tool-free request to Opus 5.6 succeeded.
+The [official model reference](https://platform.claude.com/docs/en/models/opus-5-6/overview)
+identifies the exact model ID above. The other machines retain the existing
+Pi login and GPT choices. No full build has been run in this new target.
+
+The course's three-big-brains example uses three providers. This configured
+line uses Claude and OpenAI access already available here. A third provider
+can be selected in any reviewer's `machine.json` with its own matching login
+or API key; the factory needs no code change. Models and providers are never
+hard-coded in the parallel runner.
+
+## Runs and targets
 
 The factory source stays in `factory/`. Assembly lines now belong to the
 **target they build**, with each named run kept on its chosen line:
@@ -34,15 +82,15 @@ tetris/tetris-005/
 
 `careful` retains your GPT models and visual-appeal validator. `quick` has its
 own planner and doer with the same settings and routes straight from doer to
-planner, without validation. Both lines are ready; no real run has been started
-in this fresh target.
+planner, without validation. Their earlier builds and run records remain in
+`tetris/tetris-005/`.
 
 A new run saves its line and resolved seed path in `run.json`. Later
 invocations need only the run name and target. A run name is unique across
 all lines in that target; supplying different line or seed settings is refused.
 The factory stores no run registry or plan of its own.
 
-Each machine receives the seed, plan, and run-folder paths. Its `AGENTS.md`
+Each ordinary machine receives the seed, plan, and run-folder paths. Its `AGENTS.md`
 keeps notes and run artifacts beside the plan. The factory commits the run's
 whole folder separately from product work, including on an attempt-limit or
 machine-result error. Product commits exclude all of `.assembly-lines/` and
@@ -161,23 +209,22 @@ Antigravity is not supported by the course's configuration-isolation recipe.
 
 ## Run
 
-From the repository root, check either line without contacting an agent:
+From the repository root, check the new parallel line without contacting an agent:
 
 ```sh
-bin/factory --target tetris/tetris-005 --line careful --check-line
-bin/factory --target tetris/tetris-005 --line quick --check-line
+bin/factory --target tetris/tetris-006 --line brains --check-line
 ```
 
 After login setup, start a new named run:
 
 ```sh
-bin/factory --run tetris --target tetris/tetris-005 --line careful --seed tetris/spec.md
+bin/factory --run tetris --target tetris/tetris-006 --line brains --seed tetris/spec.md
 ```
 
 Then resume it with its name and target alone:
 
 ```sh
-bin/factory --run tetris --target tetris/tetris-005
+bin/factory --run tetris --target tetris/tetris-006
 ```
 
 The factory runs the whole line; `--all` is no longer used. `--max-attempts N`
@@ -221,10 +268,16 @@ exercise a full run with Pi, a mix of Pi/Claude Code/Codex, and custom executabl
 paths, checking each machine's instructions, configuration directory, and model.
 They validate invocation contracts without contacting real agents.
 
+Parallel examples use a test-controlled TCP barrier: no reviewer can finish
+until all three have started. A failure test leaves sibling reviewers blocked
+and verifies their processes are gone when the invocation returns. There are
+no sleep-based synchronization checks. Branch reports, join isolation,
+feedback, and separate run-record commits are checked by the default suite.
+
 The `@real-agent` examples remain optional live-agent checks; the supplied
 step definitions currently cover the default suite. To try real behavior,
 use the course README's commands with your configured harnesses. Keep earlier
-generations intact when building a new target. Homework 005 has no optional
+generations intact when building a new target. Homework 006 has no optional
 follow-up or bonus section.
 
 ## Live follow-up results — 23 December 2026

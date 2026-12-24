@@ -58,7 +58,7 @@ func (w *world) registerMachines(sc *godog.ScenarioContext) {
 	sc.Step(`^it reports that it could not read the validator's result$`, func() error { return w.reported("could not read the validator's result") })
 	sc.Step(`^the planner keeps its plan in prose$`, func() error { return w.configure("prose", true) })
 	sc.Step(`^the doer keeps its plan in prose$`, func() error { return w.configure("prose", true) })
-	sc.Step(`^the validator was given the work for the second task$`, func() error { return w.validationWork("beta.txt", true) })
+	sc.Step(`^the validator was given the work for the second task$`, func() error { w.instructionMachine = "validator"; return w.validationWork("beta.txt", true) })
 	sc.Step(`^it was not given the work for the first task$`, func() error { return w.validationWork("alpha.txt", false) })
 	sc.Step(`^the validator's lens is testability$`, func() error { return w.machineInstructions("validator", "Lens: testability") })
 	sc.Step(`^the validator was given "([^"]*)"$`, func(text string) error {
@@ -118,19 +118,28 @@ func (w *world) machineCount(machine string, want int) error {
 }
 
 func (w *world) validationWork(name string, want bool) error {
-	calls, err := w.machineCalls("validator")
-	if err != nil {
-		return err
+	machines := []string{"validator"}
+	if w.instructionMachine == "synthesiser" {
+		machines = []string{"synthesiser"}
 	}
-	if len(calls) == 0 {
-		return fmt.Errorf("validator not called")
+	if w.instructionMachine == "reviewers" {
+		machines = []string{"reviewer_1", "reviewer_2", "reviewer_3"}
 	}
-	if want {
-		calls = calls[:1] // The first review is for the next unfinished task.
-	}
-	for _, c := range calls {
-		if strings.Contains(c.Prompt, name) != want {
-			return fmt.Errorf("validator given %s = %v, want %v: %s", name, !want, want, c.Prompt)
+	for _, machine := range machines {
+		calls, err := w.machineCalls(machine)
+		if err != nil {
+			return err
+		}
+		if len(calls) == 0 {
+			return fmt.Errorf("%s not called", machine)
+		}
+		if want {
+			calls = calls[:1]
+		}
+		for _, c := range calls {
+			if strings.Contains(c.Prompt, name) != want {
+				return fmt.Errorf("%s given %s = %v, want %v", machine, name, !want, want)
+			}
 		}
 	}
 	return nil
